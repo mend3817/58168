@@ -1,0 +1,2897 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>Sen</title>
+<!-- 引入萬能極速 WebSocket 庫 ( MQTT over WSS ) -->
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+  /* 🏆 主題一：暖奢金屬風 (預設) */
+  :root {
+    --bg-main: #12161F;
+    --card-bg: #1A212D;
+    --border-color: #2D3A4E;
+    --accent-yellow: #E2B85C; /* 柔和琥珀金 */
+    --accent-green: #38D9A9;  /* 柔和薄荷綠 */
+    --accent-blue: #38BDF8;   /* 閒家專屬霧面冰河藍 */
+    --accent-dealer: #FB7185; /* 莊家專屬霧面玫瑰珊瑚紅 */
+    --accent-red: #FF6B6B;    /* 柔和珊瑚紅 */
+    --text-main: #E2E8F0;     /* 柔白文字 */
+    --text-sub: #8FA3BF;
+  }
+
+  /* 🌙 主題二：極致護眼夜間風 */
+  body.theme-night {
+    --bg-main: #0D1117;
+    --card-bg: #161B22;
+    --border-color: #21262D;
+    --accent-yellow: #F3E5AB;
+    --accent-green: #2EA043;
+    --accent-blue: #58A6FF;
+    --accent-dealer: #F472B6;
+    --accent-red: #DA3633;
+    --text-main: #C9D1D9;
+    --text-sub: #6E7681;
+  }
+
+  * { 
+    box-sizing: border-box; 
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input[type="text"], input[type="number"], input[type="password"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  
+  html, body {
+    height: 100vh;
+    height: 100dvh;
+    width: 100vw;
+    margin: 0;
+    padding: 0;
+    overflow: hidden !important;
+    background: var(--bg-main); 
+    color: var(--text-main); 
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+    touch-action: manipulation;
+    transition: background 0.2s, color 0.2s;
+  }
+
+  input[type=number]::-webkit-inner-spin-button,
+  input[type=number]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  input[type=number] {
+    -moz-appearance: textfield;
+  }
+  
+  #loginOverlay, #evModalOverlay, #dealerCardModalOverlay, #historyCardModalOverlay {
+    position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(7, 9, 13, 0.88); z-index: 9999; display: flex; justify-content: center; align-items: center; padding: 16px; overflow-y: auto;
+  }
+  .login-card {
+    background: #111722; border: 1.5px solid var(--accent-blue); border-radius: 14px;
+    padding: 20px 16px; width: 100%; max-width: 340px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+  }
+  .login-title { font-size: 1.15rem; font-weight: 900; color: var(--accent-green); margin-bottom: 6px; }
+  .login-desc { font-size: 0.75rem; color: var(--text-sub); margin-bottom: 14px; }
+  .login-input {
+    width: 100%; background: #0B0E14; border: 1px solid #33445C; border-radius: 8px;
+    padding: 10px 12px; font-size: 1.1rem; color: #FFF; text-align: center; letter-spacing: 2px; margin-bottom: 10px;
+  }
+  .login-input:focus { outline: none; border-color: var(--accent-green); box-shadow: 0 0 8px rgba(56,217,169,0.4); }
+  .login-btn {
+    width: 100%; background: linear-gradient(90deg, #00875A, var(--accent-green)); border: none;
+    border-radius: 8px; padding: 10px; font-size: 0.95rem; font-weight: bold; color: #07090D; cursor: pointer;
+  }
+  .login-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+  }
+
+  /* 🔑 獨立「12 組臨時碼與 3×4 訪客雷達」面板（僅主帳號可見） */
+  .master-panel-box {
+    background: var(--card-bg); border: 1px solid #D97706; border-radius: 8px;
+    padding: 6px 8px; margin-bottom: 3px; display: none; font-size: 0.7rem; flex-shrink: 0;
+    max-height: 46vh; overflow-y: auto;
+  }
+  .master-panel-box.active { display: block; }
+  .temp-code-header {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 4px;
+  }
+  .temp-code-title { font-size: 0.68rem; color: #FBBF24; font-weight: bold; }
+  .temp-code-actions { display: flex; align-items: center; gap: 5px; }
+  .temp-code-hint { font-size: 0.58rem; color: var(--text-sub); }
+  .btn-next-batch {
+    background: #2A220D; border: 1px solid var(--accent-yellow); color: var(--accent-yellow);
+    border-radius: 4px; padding: 1px 6px; font-size: 0.62rem; font-weight: bold; cursor: pointer;
+  }
+  .btn-next-batch:active { transform: scale(0.94); }
+  .temp-codes-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+  .temp-code-item {
+    background: #0B0E14; border: 1px solid #2B384E; border-radius: 5px; padding: 4px 5px;
+    font-family: monospace; font-size: 0.72rem; font-weight: 900; color: #FFF; letter-spacing: 0.3px;
+    display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0;
+  }
+  .temp-code-item:active { border-color: var(--accent-green); }
+  .temp-code-top {
+    display: flex; justify-content: space-between; align-items: center; gap: 2px; width: 100%;
+  }
+  .temp-code-num {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .temp-code-item.revoked .temp-code-num { color: #4B5768; text-decoration: line-through; }
+  .temp-code-item.revoked { border-color: #1C2433; }
+  .temp-code-status {
+    font-family: sans-serif; font-size: 0.52rem; font-weight: bold; padding: 1px 4px; border-radius: 3px;
+    background: #132720; color: var(--accent-green); border: 1px solid #009647; flex-shrink: 0;
+  }
+  .temp-code-item.online-now .temp-code-status {
+    background: #0E293D; color: var(--accent-blue); border-color: #0284C7;
+  }
+  .temp-code-item.revoked .temp-code-status {
+    background: #2B1214; color: #FDA4AF; border-color: #9F1239;
+  }
+  .temp-nick-input {
+    width: 100%; background: #131A26; border: 1px solid #29364B; border-radius: 3px;
+    color: #FDE047; font-family: sans-serif; font-size: 0.62rem; font-weight: bold;
+    padding: 2px 4px; outline: none; text-align: center;
+  }
+  .temp-nick-input::placeholder { color: #52637A; font-weight: normal; }
+  .temp-nick-input:focus { border-color: var(--accent-yellow); background: #192233; }
+
+  /* 🟢 訪客連線雷達 (3×4 網格) */
+  .radar-section {
+    margin-top: 6px; padding-top: 5px; border-top: 1px solid #263245;
+  }
+  .radar-title { font-size: 0.66rem; color: var(--accent-green); font-weight: bold; margin-bottom: 4px; }
+  .radar-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-height: 110px; overflow-y: auto; }
+  .radar-row {
+    display: flex; flex-direction: column; justify-content: space-between; gap: 3px;
+    background: #0B0E14; border: 1px solid #233044; border-radius: 4px; padding: 3px 5px; font-size: 0.62rem; min-width: 0;
+  }
+  .radar-row-top {
+    display: flex; justify-content: space-between; align-items: center; gap: 2px;
+  }
+  .radar-user-label {
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: bold;
+  }
+  .btn-kick {
+    background: #3B1214; border: 1px solid #E11D48; color: #FDA4AF; border-radius: 3px;
+    padding: 1px 4px; font-size: 0.54rem; font-weight: bold; cursor: pointer; flex-shrink: 0;
+  }
+
+  /* 📱 主容器單頁滿版 */
+  #appContainer { 
+    display: none; 
+    height: 100vh; 
+    height: 100dvh;
+    width: 100vw;
+    padding: 4px 6px 6px 6px; 
+    flex-direction: column;
+    overflow: hidden !important;
+  }
+
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; flex-shrink: 0; }
+  .title { font-size: 0.95rem; font-weight: 900; color: var(--accent-green); letter-spacing: 0.8px; display: flex; align-items: center; gap: 4px; }
+  .header-actions { display: flex; gap: 3px; flex-wrap: wrap; justify-content: flex-end; }
+  .btn-top-action { background: var(--card-bg); border: 1px solid var(--border-color); color: var(--text-main); border-radius: 6px; padding: 2px 5px; font-size: 0.64rem; cursor: pointer; font-weight: bold; }
+  .btn-top-action:active { transform: scale(0.94); }
+  .btn-top-action.swap-btn { background: #162336; border-color: var(--accent-blue); color: var(--accent-blue); }
+  .btn-top-action.theme-btn { background: #1C2533; border-color: var(--accent-yellow); color: var(--accent-yellow); }
+  .btn-top-action.matrix-btn { background: #132720; border-color: #009647; color: var(--accent-green); }
+  .btn-top-action.sync-btn { background: #242614; border-color: #A3B812; color: #FFEA00; }
+  .btn-top-action.code-btn { background: #2B1D0E; border-color: #D97706; color: #FBBF24; display: none; }
+
+  /* 📡 獨立「雙機接力」面板 */
+  .sync-panel-box {
+    background: var(--card-bg); border: 1px solid var(--accent-yellow); border-radius: 8px;
+    padding: 6px 8px; margin-bottom: 3px; display: none; font-size: 0.7rem; flex-shrink: 0;
+  }
+  .sync-panel-box.active { display: block; }
+  .sync-panel-header { display: flex; justify-content: space-between; font-weight: bold; color: var(--accent-yellow); margin-bottom: 4px; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sync-controls { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .sync-input { background: #0B0E14; border: 1px solid #3B4B66; border-radius: 4px; color: #FFF; padding: 2px 4px; width: 65px; text-align: center; font-weight: bold; letter-spacing: 1px; outline: none; }
+  .sync-action-btn { background: #1E293B; border: 1px solid #3B4B66; color: #FFF; padding: 2px 6px; border-radius: 4px; font-weight: bold; cursor: pointer; font-size: 0.68rem; }
+  .sync-action-btn:active { transform: scale(0.94); filter: brightness(1.3); }
+  .sync-status-badge { font-weight: bold; color: var(--text-sub); font-size: 0.66rem; }
+
+  .platform-switch-bar { display: grid; grid-template-columns: 1fr 1fr; background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 2px; margin-bottom: 3px; gap: 4px; flex-shrink: 0; }
+  .platform-tab { text-align: center; padding: 3px; font-size: 0.68rem; font-weight: bold; color: var(--text-sub); border-radius: 4px; cursor: pointer; border: 1px solid transparent; }
+  .platform-tab.platform-active { background: #182535; color: var(--accent-blue); border-color: var(--accent-blue); font-weight: 900; }
+
+  .shoe-bar-wrap { margin-bottom: 3px; flex-shrink: 0; }
+  .shoe-bar-info { display: flex; justify-content: space-between; font-size: 0.62rem; color: var(--text-sub); margin-bottom: 1px; }
+  .shoe-progress-bg { width: 100%; height: 3px; background: #18202E; border-radius: 2px; overflow: hidden; }
+  .shoe-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--accent-blue), var(--accent-green)); transition: width 0.2s; }
+
+  /* 📍 橫向 1x4 設定列 */
+  .input-quad-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 3px;
+    margin-bottom: 4px;
+    flex-shrink: 0;
+  }
+  .input-card-box {
+    background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 6px; padding: 3px 2px;
+    display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
+  }
+  .input-card-label { font-size: 0.58rem; color: var(--text-sub); font-weight: bold; margin-bottom: 1px; white-space: nowrap; }
+  .bankroll-input-stat {
+    width: 92%; background: #0B0E14; color: var(--accent-green); border: 1px solid var(--border-color);
+    border-radius: 4px; padding: 1px 0; font-size: 0.72rem; font-weight: 900; text-align: center; outline: none; letter-spacing: 0.5px;
+  }
+  .bankroll-input-stat:focus { border-color: var(--accent-green); }
+  .room-input-stat {
+    color: var(--accent-yellow) !important;
+    text-align-last: center;
+    cursor: pointer;
+    height: 19px;
+  }
+
+  /* 🎯 雙欄主區域（支援左右一鍵對調） */
+  .main-layout-container { 
+    flex: 1; 
+    display: flex; 
+    flex-direction: row;
+    gap: 5px; 
+    min-height: 0; 
+    overflow: hidden !important; 
+  }
+  .main-layout-container.swap-layout {
+    flex-direction: row-reverse;
+  }
+
+  .main-left-panel {
+    width: 50%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+  }
+
+  .main-right-panel {
+    width: 50%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 0;
+  }
+
+  /* 📊 建議下注金額卡片（已移除半注與微注，並放大總 EV % 字體） */
+  .stat-breakdown-card {
+    background: var(--card-bg);
+    border: 1.5px solid var(--accent-yellow);
+    border-radius: 8px;
+    padding: 5px 6px;
+    flex-shrink: 0;
+  }
+  .stat-breakdown-header {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px dashed var(--border-color);
+    padding-bottom: 4px;
+    margin-bottom: 4px;
+  }
+  .stat-breakdown-title {
+    font-size: 0.62rem;
+    color: var(--text-sub);
+    font-weight: bold;
+  }
+  .stat-breakdown-amount {
+    font-size: 1.35rem;
+    font-weight: 900;
+    color: var(--accent-yellow);
+    margin-top: 1px;
+    line-height: 1.15;
+  }
+  .stat-breakdown-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 0.65rem;
+  }
+  .stat-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--text-main);
+  }
+  .stat-row-total {
+    font-size: 0.86rem;
+    font-weight: 900;
+    border-top: 1px dashed var(--border-color);
+    padding-top: 3px;
+    margin-top: 2px;
+  }
+  .tc-quality-banner {
+    font-size: 0.62rem;
+    font-weight: bold;
+    padding: 3px 5px;
+    border-radius: 4px;
+    margin-bottom: 4px;
+    text-align: center;
+    line-height: 1.25;
+    border: 1px solid var(--border-color);
+    background: #131B26;
+    color: var(--text-sub);
+  }
+  .tc-quality-banner.q-early {
+    background: #2B200A;
+    border-color: var(--accent-yellow);
+    color: #FDE047;
+  }
+  .tc-quality-banner.q-fake {
+    background: #3B1214;
+    border-color: var(--accent-red);
+    color: #FCA5A5;
+  }
+  .tc-quality-banner.q-gold {
+    background: #0D2B22;
+    border-color: var(--accent-green);
+    color: var(--accent-green);
+  }
+  .tc-quality-banner.q-neutral {
+    background: #131D2B;
+    border-color: #2B4C7E;
+    color: #93C5FD;
+  }
+
+  /* 🃏 鍵盤外框面板（閒家=霧面冰河藍 / 莊家=霧面玫瑰珊瑚紅） */
+  .grid-keypad-box { 
+    background: var(--card-bg); 
+    border: 1px solid #264A70; 
+    border-radius: 8px; 
+    padding: 4px; 
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    transition: border-color 0.2s, background 0.2s;
+  }
+  body.dealer-mode-locked .grid-keypad-box {
+    border-color: #9F1239;
+    background: #231117;
+  }
+
+  .mode-switch-bar { display: grid; grid-template-columns: 1fr 1fr; background: #0D1117; border: 1px solid var(--border-color); border-radius: 5px; padding: 2px; margin-bottom: 3px; gap: 3px; flex-shrink: 0; }
+  .mode-tab { text-align: center; padding: 3px 2px; font-size: 0.68rem; font-weight: bold; color: var(--text-sub); border-radius: 4px; cursor: pointer; border: 1px solid transparent; transition: all 0.15s; }
+  /* 閒家按鈕：霧面冰河藍 */
+  .mode-tab.shoe-active {
+    background: #143252;
+    color: #E0F2FE;
+    border-color: #38BDF8;
+    font-weight: 900;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.22);
+  }
+  /* 莊家按鈕：霧面玫瑰珊瑚紅 */
+  .mode-tab.dealer-active {
+    background: #4A1522;
+    color: #FFE4E6;
+    border-color: #FB7185;
+    font-weight: 900;
+    box-shadow: 0 0 8px rgba(251, 113, 133, 0.22);
+  }
+
+  .last-tap-bar {
+    background: #0B0E14;
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    padding: 2px 5px;
+    margin-bottom: 3px;
+    font-size: 0.62rem;
+    font-weight: 900;
+    text-align: center;
+    color: var(--text-sub);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .last-tap-bar.tap-player {
+    color: #BAE6FD;
+    border-color: #0284C7;
+    background: #0F2942;
+  }
+  .last-tap-bar.tap-dealer {
+    color: #FFE4E6;
+    border-color: #E11D48;
+    background: #3B121D;
+  }
+  .last-tap-bar.tap-burn {
+    color: #FDBA74;
+    border-color: #9A5B13;
+    background: #261A0E;
+  }
+  .btn-undo-shuffle {
+    background: #D97706;
+    color: #07090D;
+    border: 1px solid #FDE047;
+    border-radius: 3px;
+    padding: 0 5px;
+    margin-left: 4px;
+    font-size: 0.6rem;
+    font-weight: 900;
+    cursor: pointer;
+  }
+  .btn-undo-shuffle:active { transform: scale(0.94); }
+  .tamper-alert-bar {
+    background: #450A0A;
+    border: 1.5px solid #EF4444;
+    border-radius: 4px;
+    padding: 2px 5px;
+    margin-bottom: 3px;
+    font-size: 0.62rem;
+    font-weight: 900;
+    color: #FEE2E2;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    animation: pulseTamper 1.2s infinite;
+  }
+  @keyframes pulseTamper {
+    0% { border-color: #EF4444; background: #450A0A; }
+    50% { border-color: #FACC15; background: #7F1D1D; }
+    100% { border-color: #EF4444; background: #450A0A; }
+  }
+  .btn-dismiss-tamper {
+    background: #7F1D1D;
+    border: 1px solid #FCA5A5;
+    color: #FFF;
+    border-radius: 3px;
+    padding: 0 4px;
+    font-size: 0.58rem;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .keypad-grid { 
+    display: grid; 
+    grid-template-columns: repeat(3, 1fr); 
+    grid-template-rows: repeat(4, 35px); 
+    gap: 3px; 
+  }
+
+  /* 閒家模式按鍵：深海霧藍調（護眼低眩光） */
+  .btn-grid-card { 
+    background: #13283E; color: #FFFFFF; border: 1px solid #28527A; border-radius: 6px; 
+    height: 35px;
+    text-align: center; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.3); display: flex;
+    flex-direction: column; justify-content: center; align-items: center; padding: 1px 0;
+    position: relative;
+  }
+  .grid-card-val { font-size: 0.85rem; font-weight: 900; color: #7DD3FC; line-height: 1; }
+  .grid-card-sub { font-size: 0.45rem; color: #94B3D1; margin-top: 1px; }
+  .btn-card-a .grid-card-val { color: #FCA5A5 !important; }
+
+  /* 莊家模式按鍵：暖暮酒紅／玫瑰珊瑚調（護眼不刺眼） */
+  body.dealer-mode-locked .btn-grid-card:not(.btn-burn-card):not(.btn-reset-in-keypad) {
+    background: #381520;
+    border-color: #9F1239;
+  }
+  body.dealer-mode-locked .btn-grid-card:not(.btn-burn-card):not(.btn-reset-in-keypad) .grid-card-val {
+    color: #FECDD3;
+  }
+  body.dealer-mode-locked .btn-grid-card:not(.btn-burn-card):not(.btn-reset-in-keypad) .grid-card-sub {
+    color: #D69BA6;
+  }
+  body.dealer-mode-locked .btn-card-a .grid-card-val {
+    color: #FDE047 !important;
+  }
+
+  .btn-burn-card { background: #221A11; border-color: #4A331A; }
+  .btn-burn-card .grid-card-val { color: #FF9F0A; }
+  .btn-reset-in-keypad { background: #2B1214; border-color: #5C2226; color: var(--accent-red); }
+  .btn-reset-in-keypad .grid-card-val { color: var(--accent-red); }
+
+  @keyframes padFlashPlayer {
+    0% { background-color: #0284C7; border-color: #E0F2FE; box-shadow: 0 0 10px #38BDF8; transform: scale(0.92); }
+    100% { transform: scale(1); }
+  }
+  @keyframes padFlashDealer {
+    0% { background-color: #E11D48; border-color: #FFE4E6; box-shadow: 0 0 10px #FB7185; transform: scale(0.92); }
+    100% { transform: scale(1); }
+  }
+  @keyframes padFlashBurn {
+    0% { background-color: #D97706; border-color: #FFFFFF; box-shadow: 0 0 10px #FBBF24; transform: scale(0.92); }
+    100% { transform: scale(1); }
+  }
+  .btn-flash-player { animation: padFlashPlayer 0.22s ease-out; }
+  .btn-flash-dealer { animation: padFlashDealer 0.22s ease-out; }
+  .btn-flash-burn   { animation: padFlashBurn 0.22s ease-out; }
+
+  /* 📜 紀錄牌局 (霧藍=閒家 / 玫瑰紅=莊家 / 棕色=銷牌 / 最新黃框) */
+  .history-panel { 
+    background: var(--card-bg); 
+    border: 1px solid var(--border-color); 
+    border-radius: 8px; 
+    padding: 4px; 
+    display: flex; 
+    flex-direction: column; 
+    flex: 1.2;
+    min-height: 0;
+  }
+  
+  .history-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; font-size: 0.62rem; color: var(--text-sub); font-weight: bold; flex-shrink: 0; gap: 3px; }
+  .legend-pills { display: flex; gap: 3px; align-items: center; flex-shrink: 0; }
+  .legend-pill-p { background: #122B44; border: 1px solid #2E6699; color: #93C5FD; padding: 0 4px; border-radius: 3px; font-size: 0.56rem; }
+  .legend-pill-d { background: #3D1420; border: 1px solid #E11D48; color: #FDA4AF; padding: 0 4px; border-radius: 3px; font-size: 0.56rem; }
+
+  .history-grid-box {
+    display: grid; 
+    grid-template-columns: repeat(7, 1fr) !important; 
+    grid-auto-rows: 23px !important; 
+    gap: 2.5px !important; 
+    background: #0B0E14; 
+    border: 1px solid var(--border-color); 
+    border-radius: 5px; 
+    padding: 3px; 
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto !important; 
+    align-content: start;
+    contain: content;
+  }
+  
+  /* 閒家紀錄格（霧面冰河藍） */
+  .history-cell {
+    background: #122B44; 
+    border: 1px solid #2E6699; 
+    border-radius: 3px; 
+    height: 23px !important; 
+    box-sizing: border-box;
+    display: flex; 
+    justify-content: center; 
+    align-items: center;
+    font-size: 0.75rem; 
+    font-weight: 900; 
+    color: #93C5FD; 
+    cursor: pointer; 
+    position: relative; 
+    transition: transform 0.1s, filter 0.15s;
+  }
+  .history-cell .card-idx-tag {
+    position: absolute; top: 1px; right: 2px; font-size: 0.38rem; color: #BAE6FD; font-weight: normal; line-height: 1; opacity: 0.85;
+  }
+
+  /* 莊家紀錄格（霧面玫瑰珊瑚紅） */
+  .history-cell.dealer-cell {
+    background: #3D1420;
+    border-color: #E11D48;
+    color: #FDA4AF;
+  }
+  .history-cell.dealer-cell .card-idx-tag {
+    color: #FECDD3;
+  }
+
+  /* Ø 銷牌紀錄格（棕色） */
+  .history-cell.burn-cell { color: #D99B52; border-color: #6B441A; background: #261A0E; }
+  .history-cell.burn-cell .card-idx-tag { color: #B47B38; }
+
+  /* 🟡 最新一張黃框標示 */
+  .history-cell.newest-ring {
+    border: 1.5px solid #FACC15 !important;
+    box-shadow: 0 0 6px rgba(250, 204, 21, 0.75);
+  }
+
+  .history-cell:active { transform: scale(0.92); filter: brightness(1.25); }
+  .history-cell.empty { background: #141A24; border-color: var(--border-color); color: var(--text-sub); font-size: 0.62rem; cursor: default; height: 23px !important; }
+
+  /* 🎯 莊家面板（與莊家模式統一為霧面玫瑰珊瑚紅，不刺眼） */
+  .dealer-panel {
+    background: var(--card-bg); 
+    border: 1px solid #881337; 
+    border-radius: 8px; 
+    padding: 4px; 
+    display: flex; 
+    flex-direction: column; 
+    flex: 0.95;
+    min-height: 0;
+  }
+  .dealer-panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px; flex-shrink: 0; }
+  .dealer-panel-title { font-size: 0.68rem; font-weight: bold; color: var(--accent-dealer); display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .dealer-action-group { display: flex; gap: 3px; }
+  .btn-dealer-action { background: #3D1420; border: 1px solid #FB7185; color: #FFE4E6; border-radius: 4px; width: 20px; height: 18px; display: flex; align-items: center; justify-content: center; font-size: 0.78rem; cursor: pointer; font-weight: 900; }
+  .btn-dealer-action:active { background: #E11D48; color: #FFF; transform: scale(0.92); }
+
+  .dealer-current-row { 
+    background: #1A0B10; border: 1px solid #6B142C; border-radius: 5px; padding: 2px 4px; 
+    margin-bottom: 3px; height: 23px; max-height: 23px; overflow-x: auto; overflow-y: hidden; display: flex; align-items: center; flex-shrink: 0;
+  }
+  .dealer-cards-flex { display: flex; gap: 3px; align-items: center; flex-wrap: nowrap; white-space: nowrap; }
+  .dealer-card-chip { 
+    background: #4A1522; border: 1px solid #FB7185; color: #FFE4E6; padding: 1px 5px; border-radius: 3px; 
+    font-size: 0.7rem; font-weight: 900; cursor: pointer; flex-shrink: 0; height: 17px; display: flex; align-items: center; 
+    transition: transform 0.1s, background 0.1s;
+  }
+  .dealer-card-chip:active {
+    background: #E11D48;
+    border-color: #FFFFFF;
+    color: #FFFFFF;
+    transform: scale(0.92);
+  }
+  .shoe-mode-locked .dealer-card-chip { cursor: default; opacity: 0.92; }
+
+  .dealer-history-list { 
+    display: flex; 
+    flex-direction: column; 
+    gap: 2.5px !important; 
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto !important; 
+  }
+  .dealer-history-row { 
+    background: #1A0D12; 
+    border: 1px solid #4C1324; 
+    border-radius: 4px; 
+    padding: 2px 4px; 
+    display: flex; 
+    justify-content: space-between; 
+    align-items: center; 
+    font-size: 0.65rem; 
+    height: 22px !important; 
+    min-height: 22px !important; 
+    box-sizing: border-box;
+    flex-shrink: 0;
+    gap: 3px;
+  }
+  .dh-round { color: #FDA4AF; font-weight: bold; font-size: 0.6rem; flex-shrink: 0; white-space: nowrap; }
+  .dh-cards { 
+    display: flex; 
+    gap: 2.5px; 
+    flex-wrap: nowrap !important; 
+    overflow-x: auto !important; 
+    overflow-y: hidden; 
+    flex: 1; 
+    align-items: center;
+    -webkit-overflow-scrolling: touch;
+  }
+  .dh-cards::-webkit-scrollbar { display: none; }
+  .dh-tag { 
+    background: #4A1522; 
+    color: #FFE4E6; 
+    padding: 1px 4px; 
+    border-radius: 3px; 
+    font-size: 0.64rem; 
+    font-weight: 900; 
+    cursor: pointer; 
+    border: 1px solid #FB7185; 
+    flex-shrink: 0;
+    line-height: 1.2;
+    transition: background 0.1s, transform 0.1s;
+  }
+  .dh-tag:active, .dh-tag.editing-active {
+    background: #E11D48;
+    border-color: #FFFFFF;
+    color: #FFFFFF;
+    transform: scale(0.92);
+  }
+  .dh-pts-badge {
+    font-weight: bold;
+    font-size: 0.65rem;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body class="shoe-mode-locked">
+
+<!-- 🔒 登入遮罩（完全淨空，重整或關閉網頁即登出） -->
+<div id="loginOverlay">
+  <div class="login-card">
+    <div class="login-title">🔒 請輸入通關密語</div>
+    <input type="password" id="txtPassword" class="login-input" placeholder="••••••" onkeydown="if(event.key==='Enter') checkPassword()">
+    <button type="button" id="btnLoginSubmit" class="login-btn" onclick="checkPassword()">解鎖進入</button>
+    <div id="loginError" style="color:var(--accent-red); font-size:0.75rem; margin-top:8px; font-weight:bold;"></div>
+  </div>
+</div>
+
+<!-- 📊 標準 EV 動態快選彈窗 -->
+<div id="evModalOverlay" style="display:none;">
+  <div class="login-card" style="max-width:300px; text-align:center;">
+    <div class="login-title" id="evModalTitle" style="text-align:center; margin-bottom:12px;">📊 選擇標準 EV (%)</div>
+    <div id="evOptionsBox" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+    
+    <div style="font-size:0.72rem; color:var(--text-sub); margin-bottom:4px; text-align:left; font-weight:bold;">自訂 EV (%)：</div>
+    <div style="display:flex; gap:6px; margin-bottom:12px;">
+      <input type="number" step="0.01" id="txtCustomEV" class="login-input" placeholder="-0.55" style="margin-bottom:0; font-size:0.9rem; padding:6px;">
+      <button type="button" class="login-btn" style="width:75px; padding:6px; font-size:0.8rem;" onclick="applyCustomEv()">套用</button>
+    </div>
+    <button type="button" class="login-btn" style="background:#2A3447; color:#FFF; font-size:0.8rem; padding:6px;" onclick="closeEvModal()">關閉</button>
+  </div>
+</div>
+
+<!-- 🔄 記錄牌局圖形化修改／刪除彈窗 -->
+<div id="historyCardModalOverlay" style="display:none;">
+  <div class="login-card" style="max-width:320px; text-align:center; border-color:var(--accent-yellow); background:#111722;">
+    <div class="login-title" style="text-align:center; margin-bottom:4px; color:var(--accent-yellow); font-size:1.05rem;">🔄 修改或刪除紀錄牌</div>
+    <div id="historyModalSubtitle" style="font-size:0.75rem; color:var(--text-sub); margin-bottom:12px; font-weight:bold;">第 1 張 [8] ➔ 點擊下方替換</div>
+    
+    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:6px;">
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#FCA5A5; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(1)">A</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(2)">2</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(3)">3</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(4)">4</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(5)">5</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(6)">6</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(7)">7</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(8)">8</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(9)">9</button>
+      <button type="button" class="login-btn" style="background:#13283E; border:1px solid #28527A; color:#7DD3FC; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyHistoryCardReplacement(10)">10</button>
+      <button type="button" class="login-btn" style="background:#b91c1c; border:none; color:#FFF; font-size:1rem; font-weight:bold; padding:10px 0;" onclick="deleteHistoryCard()">🗑️</button>
+      <button type="button" class="login-btn" style="background:#334155; border:none; color:#FFF; font-size:1rem; font-weight:bold; padding:10px 0;" onclick="closeHistoryCardModal()">✖️</button>
+    </div>
+  </div>
+</div>
+
+<!-- 🔄 莊家牌點數修改彈窗（霧面玫瑰珊瑚紅） -->
+<div id="dealerCardModalOverlay" style="display:none;">
+  <div class="login-card" style="max-width:320px; text-align:center; border-color:var(--accent-dealer); background:#1A0B10;">
+    <div class="login-title" style="text-align:center; margin-bottom:4px; color:var(--accent-dealer); font-size:1.05rem;">🔄 選擇替換的莊家牌點數</div>
+    <div id="dealerModalSubtitle" style="font-size:0.75rem; color:var(--text-sub); margin-bottom:12px; font-weight:bold;">目前 [8] ➔ 點擊下方進行替換</div>
+    
+    <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:6px; margin-bottom:6px;">
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FDE047; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(1)">A</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(2)">2</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(3)">3</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(4)">4</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(5)">5</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(6)">6</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(7)">7</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(8)">8</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(9)">9</button>
+      <button type="button" class="login-btn" style="background:#381520; border:1px solid #9F1239; color:#FECDD3; font-size:1rem; font-weight:900; padding:10px 0;" onclick="applyDealerCardReplacement(10)">10</button>
+      <button type="button" class="login-btn" style="background:#b91c1c; border:none; color:#FFF; font-size:1rem; font-weight:bold; padding:10px 0;" onclick="deleteDealerHistoryCard()">🗑️</button>
+      <button type="button" class="login-btn" style="background:#334155; border:none; color:#FFF; font-size:1rem; font-weight:bold; padding:10px 0;" onclick="closeDealerCardModal()">✖️</button>
+    </div>
+  </div>
+</div>
+
+<div id="appContainer">
+  <div class="header">
+    <div class="title" id="mainTitle">Sen</div>
+    <div class="header-actions">
+      <button type="button" id="btnMasterCodes" class="btn-top-action code-btn" onclick="toggleMasterCodesPanel()">🔑 臨時碼</button>
+      <button type="button" class="btn-top-action swap-btn" onclick="toggleLayout()">🔄 左右</button>
+      <button type="button" class="btn-top-action theme-btn" onclick="toggleTheme()">🎨 主題</button>
+      <button type="button" class="btn-top-action sync-btn" onclick="toggleSyncPanel()">📡 雙機接力</button>
+      <button type="button" class="btn-top-action matrix-btn" onclick="openMatrixNewTab()">📊 策略表</button>
+    </div>
+  </div>
+
+  <!-- 🔑 獨立面板一：主帳號專屬 12 組 (3×4) 動態臨時通行碼＋暱稱＋3×4 訪客雷達（訪客不可見） -->
+  <div id="masterCodePanel" class="master-panel-box">
+    <div class="temp-code-header">
+      <span class="temp-code-title" id="tempBatchTitle">🎫 12 組臨時通行碼</span>
+      <div class="temp-code-actions">
+        <span id="tempCopyNotice" class="temp-code-hint">點號碼複製</span>
+        <button type="button" class="btn-next-batch" onclick="generateNextBatch()">➕ 換一批</button>
+      </div>
+    </div>
+    <div id="tempCodesGrid" class="temp-codes-grid"></div>
+
+    <div class="radar-section">
+      <div class="radar-title">🟢 訪客在線雷達</div>
+      <div id="guestRadarBox" class="radar-list">
+        <div style="grid-column: span 3; font-size:0.62rem; color:var(--text-sub); text-align:center;">目前無訪客在線</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 📡 獨立面板二：純雙向接力連動（不含任何密碼） -->
+  <div id="syncPanel" class="sync-panel-box">
+    <div class="sync-panel-header">
+      <span>📡 雙向接力連動</span>
+      <span id="syncStatus" class="sync-status-badge">⚪ 未連線</span>
+    </div>
+    <div class="sync-controls">
+      <button type="button" class="sync-action-btn" style="background:#013318; border-color:#009647; color:#00FF88;" onclick="createRoom()">➕ 創房</button>
+      <span>或</span>
+      <input type="text" id="txtRoomId" class="sync-input" placeholder="4位房號" maxlength="4">
+      <button type="button" class="sync-action-btn" style="background:#0A2233; border-color:#00D8FF; color:#00D8FF;" onclick="joinRoom()">🔗 加入</button>
+      <button type="button" class="sync-action-btn" style="background:#2A220D; border-color:#E2B85C; color:#E2B85C;" onclick="forceSyncNow()" title="只拉取最新進度，不會反向覆蓋對方">🔄 補抓同步</button>
+    </div>
+  </div>
+
+  <div class="platform-switch-bar">
+    <div id="btnPlatformSA" class="platform-tab platform-active" onclick="setPlatform('SA')">SA 模式 (有投降)</div>
+    <div id="btnPlatformDB" class="platform-tab" onclick="setPlatform('DB')">DB 模式 (無投降)</div>
+  </div>
+
+  <div class="shoe-bar-wrap">
+    <div class="shoe-bar-info">
+      <span>牌靴滲透率: <b id="txtPenetration" style="color:var(--text-main);">0%</b></span>
+      <span>已消耗: <b id="txtDealtCards" style="color:var(--text-main);">0</b> / <span id="txtTotalCards">416</span> 張</span>
+    </div>
+    <div class="shoe-progress-bg">
+      <div id="shoeProgressFill" class="shoe-progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- 📍 橫向 1x4 設定列 -->
+  <div class="input-quad-row">
+    <div class="input-card-box">
+      <span class="input-card-label">本金 ($)</span>
+      <input type="number" id="cfgBankroll" class="bankroll-input-stat" value="" oninput="applyConfig()">
+    </div>
+    <div class="input-card-box">
+      <span class="input-card-label">返水 %</span>
+      <input type="number" id="cfgRebate" class="bankroll-input-stat" value="" oninput="applyConfig()">
+    </div>
+    <div class="input-card-box" onclick="openEvModal()" style="cursor:pointer;">
+      <span class="input-card-label">📊 標準EV (%)</span>
+      <input type="number" step="0.00001" id="cfgBaseEV" class="bankroll-input-stat" placeholder="-0.53" value="-0.53" readonly style="cursor:pointer;">
+    </div>
+    <div class="input-card-box">
+      <span class="input-card-label">🏠 房號</span>
+      <select id="cfgTableRoomId" class="bankroll-input-stat room-input-stat" onchange="applyConfig()">
+        <option value="Ｄ廳">Ｄ廳</option>
+        <option value="Ｍ廳">Ｍ廳</option>
+        <option value="無限21">無限21</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- 📱 雙欄固定滿版主區域（可一鍵左右對調） -->
+  <div id="mainLayoutContainer" class="main-layout-container">
+    
+    <!-- 👈 歷史紀錄/莊家區 -->
+    <div class="main-left-panel">
+      
+      <!-- 📜 記錄牌局 -->
+      <div class="history-panel" id="historyPanelBox">
+        <div class="history-header">
+          <span id="historyTitleText">📜 記錄牌局(點藍牌修改)</span>
+          <div class="legend-pills">
+            <span class="legend-pill-p">閒</span>
+            <span class="legend-pill-d">莊</span>
+          </div>
+        </div>
+        <div id="historyGrid" class="history-grid-box">
+          <div class="history-cell empty" style="grid-column: span 7; text-align:center;">尚無記錄</div>
+        </div>
+      </div>
+
+      <!-- 莊家面板（霧面玫瑰珊瑚紅） -->
+      <div class="dealer-panel">
+        <div class="dealer-panel-header">
+          <div class="dealer-panel-title">
+            <span id="dealerTitleText">莊家</span>
+            <span id="dealerSumBadge" style="font-size: 0.68rem; color:#FECDD3; font-weight:normal;">Pts: 0</span>
+            <span id="dealerAlertBadge" style="font-size:0.65rem; font-weight:bold; margin-left:2px;"></span>
+          </div>
+          <div class="dealer-action-group">
+            <button type="button" class="btn-dealer-action btn-plus" onclick="nextDealerRound()" title="結算下一局">＋</button>
+          </div>
+        </div>
+        <div class="dealer-current-row">
+          <div id="dealerCurrentCards" class="dealer-cards-flex">
+            <span style="font-size: 0.68rem; color:var(--text-sub);">請切換「莊家」模式記錄...</span>
+          </div>
+        </div>
+        <div id="dealerHistoryList" class="dealer-history-list">
+          <div style="font-size: 0.68rem; color:var(--text-sub); text-align:center; padding: 2px;">尚無過往紀錄</div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 👉 記牌/下注區 -->
+    <div class="main-right-panel">
+      
+      <!-- 📊 建議下注金額卡片（已移除半注與微注，並放大總 EV % 字體） -->
+      <div class="stat-breakdown-card">
+        <div class="stat-breakdown-header">
+          <div class="stat-breakdown-title">建議下注金額</div>
+          <div id="valBetMain" class="stat-breakdown-amount">$0.00</div>
+        </div>
+        <div id="tcQualityBanner" class="tc-quality-banner q-early">⏳ 早盤未穩 (0/75 張・建議平注觀望)</div>
+        
+        <div class="stat-breakdown-list">
+          <div class="stat-row">
+            <span>Hi-Lo 真數</span>
+            <span id="valTC_RC" style="font-weight:bold; color:var(--accent-blue);">+0.0 (RC: 0)</span>
+          </div>
+          <div class="stat-row">
+            <span>牌面 %</span>
+            <span id="valEV_Card" style="color:var(--accent-green); font-weight:bold;">+0.00%</span>
+          </div>
+          <div class="stat-row">
+            <span>勝率 EV %</span>
+            <span id="valEV_Base" style="color:var(--accent-red); font-weight:bold;">-0.53%</span>
+          </div>
+          <div class="stat-row">
+            <span>返水 %</span>
+            <span id="valEV_Rebate" style="color:var(--accent-green); font-weight:bold;">+0.00%</span>
+          </div>
+          <div class="stat-row stat-row-total">
+            <span>總 EV %</span>
+            <span id="valEV_Total" style="color:var(--accent-blue); font-weight:900;">-0.53%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 記牌按鍵 -->
+      <div class="grid-keypad-box">
+        <div class="mode-switch-bar">
+          <div id="tabShoe" class="mode-tab shoe-active" onclick="switchMode('shoe')">閒家</div>
+          <div id="tabDealer" class="mode-tab" onclick="switchMode('dealer')">莊家</div>
+        </div>
+
+        <div id="tamperAlertBar" class="tamper-alert-bar">
+          <span id="tamperAlertText"></span>
+          <button type="button" class="btn-dismiss-tamper" onclick="dismissTamperAlert()">✖</button>
+        </div>
+
+        <div id="lastTapBanner" class="last-tap-bar">就緒 — 點擊下方按鍵記牌</div>
+
+        <div class="keypad-grid">
+          <div class="btn-grid-card btn-card-a" onclick="handlePadClick(1, this)"><div class="grid-card-val">A</div><div class="grid-card-sub" id="rem-1">剩 32</div></div>
+          <div class="btn-grid-card" onclick="handlePadClick(2, this)"><div class="grid-card-val">2</div><div class="grid-card-sub" id="rem-2">剩 32</div></div>
+          <div class="btn-grid-card" onclick="handlePadClick(3, this)"><div class="grid-card-val">3</div><div class="grid-card-sub" id="rem-3">剩 32</div></div>
+          
+          <div class="btn-grid-card" onclick="handlePadClick(4, this)"><div class="grid-card-val">4</div><div class="grid-card-sub" id="rem-4">剩 32</div></div>
+          <div class="btn-grid-card" onclick="handlePadClick(10, this)"><div class="grid-card-val">10</div><div class="grid-card-sub" id="rem-10">剩 128</div></div>
+          <div class="btn-grid-card" onclick="handlePadClick(6, this)"><div class="grid-card-val">6</div><div class="grid-card-sub" id="rem-6">剩 32</div></div>
+          
+          <div class="btn-grid-card" onclick="handlePadClick(7, this)"><div class="grid-card-val">7</div><div class="grid-card-sub" id="rem-7">剩 32</div></div>
+          <div class="btn-grid-card" onclick="handlePadClick(5, this)"><div class="grid-card-val">5</div><div class="grid-card-sub" id="rem-5">剩 32</div></div>
+          <div class="btn-grid-card" onclick="handlePadClick(9, this)"><div class="grid-card-val">9</div><div class="grid-card-sub" id="rem-9">剩 32</div></div>
+          
+          <div class="btn-grid-card btn-burn-card" onclick="handleBurnClick(this)"><div class="grid-card-val">Ø</div><div class="grid-card-sub">銷牌</div></div>
+          <div class="btn-grid-card" onclick="handlePadClick(8, this)"><div class="grid-card-val">8</div><div class="grid-card-sub" id="rem-8">剩 32</div></div>
+          <div class="btn-grid-card btn-reset-in-keypad" onclick="resetShoe()"><div class="grid-card-val">🔄</div><div class="grid-card-sub">洗牌</div></div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function _senCoreApp() {
+const _0x2a3d09=["0r+d3q6T042x0JubFw==", "Jjo3IjA5JDt7Ijc0diY6NyIwOSQ7ezc1Ij8gMw==", "k/n8kc3+kc/zlvX5herh8VWTweKS/PmW9fg=", "dhsntHIDPXMPMHIIPnM9PbS8", "0cfdntXf0sDbnsPf0srWwQ==", "7v2horO87Njy8vLy8vLy8vLy8vLutruk8rG+s6Gh7/C2uv+xs6C2ofDs", "gpmelA==", "4I+ElDD1p6L3iaz5kJH4s4z2moM=", "zbWPwJegD8iTlQ9uD8quqMaEt8izsMm6lw8HyqaGbsqsqg8=", "psDEq+D4bmU=", "Ng==", "6frD/Pjl4+L/zuP0", "STELRBMki0wwBU4iJkMlIU4FHUIQNU0+E0wpEYs=", "OlVZVuoiYlIjRk4tQ0Yve0riI3FUIl1HLUNGLnVkLF5z4w==", "yQxeWw9RbA5AUw9dfg5gZQ==", "fHB8WGl7e39nemw=", "Q0JGS0JV", "Zno1NicoZjUyPyoje2QgKSgyazUvPCN8dmhwczQjK31mJSkqKTR8MCc0bmtrJyUlIygyaz8jKiopMW99ZHhur9/Lo8vMoPXub3ppNTYnKHg=", "h+rWRYzlxoLS/4HdyEtLSw==", "uODt8qTn6OX397mm9uXg5fap9uvzprqOpKSkpKSkpKS44O3ypOfo5ff3uab25eDl9qn26/Op8Ov0prqOpKSkpKSkpKSkpLj39OXqpOfo5ff3uab25eDl9qnx9+H2qejl5uHopqT38P3o4bmm5+vo6/a+", "1cLP5vX88cbBwtfG", "tKuxq6Crrqu2u6Gqo6ylpw==", "3YWIl8GCjYCSktzDhYSAjYSTzIKAk4XMgomIkcPBjo+CjYiCitzDk4SMjpeEpYSAjYSTooCThaCVyQ==", "aGlzdG9yeUdyaWQ=", "74CLmz/6qK35kIT2gqv5q4j4lpPwo5cvP/qjqvCjlg==", "WUtbTUo=", "V319fX19fX19YT8oKSkyM30pJC04YH8/KCkpMjN/fT4xPC4uYH8xMjo0M3A/KTN/fS4pJDE4YH8/PD42Oi8yKDM5Z35sH29obm5mfT8yLzk4L2dsLSV9LjIxNDl9KzwvdXBwPD4+ODMpcD8xKDh0Zn0+MjEyL2d+GxsbZn07MjMpcC40JzhnbXNkLzgwZn0tPDk5NDM6Z2UtJX1sbS0lZn99MjM+MTQ+NmB/LjgxOD4pGCsLPDEoOHVwbXNrZXR/Y7/H/H1wbXNrZXhhcj8oKSkyM2NXfX19fX19", "OD5cmtTdmcDzXFSb+N2a9umV5fFV", "xPn67/jzxA==", "XzI9XDUhXwEJXzIfXTgAmg==", "KUZGefk+b2sxbnYwQns+bkM2ZVU+dFA8Z1w/WHs8Z3D39/c=", "qr20uaGnq6y5rL0=", "9ZikN/Cjg/+0i/GdhPGLl/GBp/6XpfKtsfOvujk5OQ==", "DA==", "aXomJTQ7a191dXV1dXV1dXV1aXoxPCNr", "ERAdAB0aE1kVFwAdAhE=", "cQ8Ws3YkIXQmA3Q9BHsdGXY9JXYiE7O7w+fgqbM=", "VRAIWhg/VD0pWy8GVAYlVTs+XQ4tVB8WVzo0WxIzVSg2Who6VCcKVCcKVCEoWjo1VQYyWz42VwI1Vxw+VzcaVAo3VRsIXQ4z", "s7uOsKSluY6zsKWyuY6iqL+yjqfg4Y4=", "FnhPGGlv0A==", "7ZWv4LeAL+i8tOi6vuq4vemUu+mZv+eIvOmTj+mZv+iGh+mTo+Czg+ekhOaIgumZv+iWtOqKquu3qeqfnuu3tOmmkOi7reqAmemZv+qgieits+Czjg==", "RkddWkFcV21PXEpjQUpPQmFYS1xCT1c=", "ZG9tOSQ5IShwb6T206vex6jF56TU6W9z", "Hw8eCQkC", "7uWm3tg=", "38TOz8zDxM/O", "6ZI=", "zNjG2NjI1JuYiYbIm5yRhI3Vyo6HhpzFm4GSjdLYxt7amo2F08iLh4SHmtKeiZrAxcWcjZCcxZudisHTytbAD15FDmRpDVFbDltAwdTHm5iJhtY=", "4rC14o+A4Yic6Lud74mN4qmx77u/4oKi4a+m4ruI", "BsOakwY=", "Myw2LCcpIA==", "DA0XEAsWHUkHAQgI", "9+Cu8vbi7+r3+q7h4u3t5vGj8q7k7O/n", "RQ4Ogg==", "taCx7KWkoK2ksw==", "EH93cQ9Yb8AFV1IFaEoJeUTAuw==", "HWVfEEdw3xdUdBp6dxZEYRZ+Rxx/cx1hat8adkoZd0Acf3IZd2kXQ0caeloZd0AXZmAcf3MPYGto3xp1Xxp6Whx/chBDfg==", "FD4+Pj4+Pj4+InxrampxcD5qZ257Izx8a2pqcXA8Pn1yf21tIzxycXl3cDN8anA8Pm1qZ3J7Izx8f311eWxxa3B6JD0vXCwrLS0lPnxxbHp7bCQvbmY+bXFyd3o+aH9sNjMzf319e3BqM3xya3s3JT59cXJxbCQ9WFhYJT54cXBqM213ZHskLjAnbHtzJT5uf3p6d3B5JCZuZj4vLm5mJTw+cXB9cnd9dSM8bXtye31qW2hIf3JrezYzLjArLzc8IPyEvz4zLjArLzsiMXxrampxcCAUPj4+Pj4+Pj4ifGtqanFwPmpnbnsjPHxrampxcDw+fXJ/bW0jPHJxeXdwM3xqcDw+bWpncnsjPHx/fXV5bHFrcHokPS9cLCstLSU+fHFsentsJC9uZj5tcXJ3ej5of2w2MzN/fX17cGozfHJrezclPn1xcnFsJD1YWFglPnhxcGozbXdkeyQuMCdse3MlPm5/enp3cHkkJm5mPi8ubmYlPD5xcH1yd311Izxte3J7fWpbaEh/cmt7NjMuMCstNzwg/IS/PjMuMCstOyIxfGtqanFwIBQ+Pj4+Pj4+PiJ8a2pqcXA+amdueyM8fGtqanFwPD59cn9tbSM8cnF5d3AzfGpwPD5tamdyeyM8fH99dXlscWtweiQ9L1wsKy0tJT58cWx6e2wkL25mPm1xcnd6Pmh/bDYzM399fXtwajN8cmt7NyU+fXFycWwkPVhYWCU+eHFwajNtd2R7JC4wJ2x7cyU+bn96endweSQmbmY+Ly5uZiU8PnFwfXJ3fXUjPG17cnt9altoSH9ya3s2My4wKys3PCD8hL8+My4wKys7IjF8a2pqcXAgFD4+Pj4+Pj4+InxrampxcD5qZ257Izx8a2pqcXA8Pn1yf21tIzxycXl3cDN8anA8Pm1qZ3J7Izx8f311eWxxa3B6JD0vXCwrLS0lPnxxbHp7bCQvbmY+bXFyd3o+aH9sNjMzf319e3BqM3xya3s3JT59cXJxbCQ9WFhYJT54cXBqM213ZHskLjAnbHtzJT5uf3p6d3B5JCZuZj4vLm5mJTw+cXB9cnd9dSM8bXtye31qW2hIf3JrezYzLjArJjc8IPyEvz4zLjArJjsiMXxrampxcCAUPj4+Pj4+Pj4ifGtqanFwPmpnbnsjPHxrampxcDw+fXJ/bW0jPHJxeXdwM3xqcDw+bWpncnsjPHx/fXV5bHFrcHokPS9cLCstLSU+fHFsentsJC9uZj5tcXJ3ej5of2w2MzN/fX17cGozfHJrezclPn1xcnFsJD1YWFglPnhxcGozbXdkeyQuMCdse3MlPm5/enp3cHkkJm5mPi8ubmYlPD5xcH1yd311Izxte3J7fWpbaEh/cmt7NjMuMCguNzwg/IS/PjMuMCguOyIxfGtqanFwIBQ+Pj4+Pj4=", "zaKqrNKFsh3Yio/YtZfVs7fYk4vbtLbatLEdZg==", "s+Dxuefv", "DxhWCg4aFxIPAlYZGhUVHglbClYdGhAe", "+PDF6P/2++PF7KzF", "zdzUyfrWycD31s3Q2tw=", "KEdMbPgxWHs/b0I9fGk+TU83ZFQxX1UwcX48YHX29vY=", "1LGytLOzxA==", "NvKusPKrivOttPC7svO5kPG0qvOBmPmqiQ==", "Q1RHHRgYVFZWUFtBGFJHUFBbHA==", "c312ag==", "kenTnMv8U08AAxIdUwAHCh8WTlEQHB8cAUkFEgFbXl4SEBAWHQdeChYfHxwEWkhTERIQGBQBHAYdF0lQQTFBQ0MySFMDEhcXGh0USUIDC1NHAwtIUxEcARcWAV4BEhcaBgBJQAMLSFMRHAEXFgFJQgMLUwAcHxoXUwUSAVteXhIQEBYdB14KFh8fHARaSFFNlObFlsLzltfpls/GlsP8lPr/T1wAAxIdTQ==", "tb6y", "0MHB8t7fxdDY39TD", "p7G7tZy/s7s=", "zwpTWgBTZg==", "em1fe29iZ3p3TG9gYGt8", "xYWHyIOPDQ==", "Hw1squTtqfDDbGSpz8l9eWN9eqn8wXWpw+Oqxtll", "HwoJNA==", "5+Xu76f+6+iq+eLl76fr6f7j/O8=", "y8P2yNzdwfbLyN3Kwfba0MfK9t+R9g==", "L0VgL2NDLUBOIWhJ", "hIiJiYKEkw==", "JCZpaGVqb2VtOyRlaXZ/UmNrdkVpYmMuIQ==", "zauvwIuTwqypBQ3AraLNopbNq6/Ai5PDjYTAmarMnrvDtq/BmovDsZwKwK2PzLyBDA==", "eDc0JSpkJyglNzd5ZiAsaTAlI2ZkKyonKC0nL3lmKzQhKgAhJSghNgclNiAJKyAlKGw=", "gfnDjNvsQ4fb2IXK/IbU0Ybr5IXs+IX104Xq2oXPwozf74XOx4vky4X64YbM5YTB34bU0YbH0oX264zf4g==", "5ufk4/fu9g==", "nY7S0cDPnw==", "JH9uJlR5JHpGJmhZJnpW4IWWL3xI", "NklNOnFpOFZT//c6V1g3WGw2SU06cWk5d346Y1A2ZEE5TFU7YHE5S2bwOld1NkZ79g==", "G05zGGhH", "Jj89aXRpcXggPw==", "S09PBhMTXk5TV1lOEllRTUQSVVMGBAwECBNRTUhI", "NS42OT4p", "WFoeGw4bVxkVHh9HWA==", "ytg=", "nZhaJiyY", "v76ko7ilroO+o7uyg7Kvow==", "1pSDhJjblZOamg==", "YW1hVmBmYXp4UEM=", "UlhRTA==", "scnzvOvcc7v42LbW27bb1LvU4LDT37rFwbb95bDT3rX78rbv3LbV3rfs/bXH6rvE3rva4brFwbb95bTa3w==", "UhwXBRcBBl8AGxwV", "5enlxf7l8P3S8OP14g==", "0sTe4NzRxNbfwt308g==", "LVJLIHdA7yd9byhTUCladypOQCpJeO/nKHliKUNOKVNPKn9AKnZ8KXxn7+DvJk5wJlVl5g==", "i5ycgZw=", "MX59bGMtbmFsfn4wL25sf2kgZGl1IHlsai8z", "cQzKuJXLrpYMdw==", "YmlrPyI/Jy52aaLw1a3YwaPvzKPo9q3m76PM463SyaLL0aPqx6zp92l1QWtra2tra2trdy8iPWsoJyo4OHZpPy4mO2YoJC8uZj8kO2l1QWtra2tra2tra2t3ODsqJWsoJyo4OHZpPy4mO2YoJC8uZiU+Jml1aA==", "Oh4ZUEo=", "/+jlzN/Wyuj77Q==", "9Q==", "InluIklYI31BIXNQIE5LKHtPIVJWIlxZ5w==", "BHxGCV5pxgBkTgNRVA5ETQJeXQBPeQNaUQNuUAF/XQNhXAlaagBLQg5hTgB/ZANJYAFEWgNRVAJbegNdRAlaZw==", "I2RodT4=", "UEcJVVFFSE1QXQlGRUpKQVYEVQlKQVFQVkVI", "pszspNfr", "h+vLQg==", "5PfM7uXg7c735PPt4Pg=", "h4mCnkI9LJyPwtXU1M/OnqqAgICAgICAgJyPxMnWnqqAgICAgICAgJzEydaA09TZzMWdgsbPztSNxsHNyczZms3Pzs/T0MHDxZuAxs/O1I3TydrFmpCOltLFzZuAw8/Mz9Ka", "TyAgHp9ZKQhYCCVWODJWPxxbBxKRkZE=", "rbaxu46ssbmsu62tmLeysg==", "oN/D", "aHlxbF9zeHlvW251eA==", "YF9aT1oWWFRfXgYZ", "ODAFNjsjNS8uBSooPzw=", "nPHTkODdncP/kffznNfPn/DynvD1WSI=", "9/b08fb9tfb37w==", "w9SaxsLW297DzprV1tnZ0sWXxprS1sXbzg==", "u7mys/uit7T2srO3urOk+7e1or+gsw==", "0tnVgZ2chtuDlJmAkNnVgYeAkNzX1Zqblp2Um5KQyNeGkIGhkJiFu5yWnpuUmJDd0g==", "NHBxdXhxZjl3cXh4", "XF1fWl1W", "t+LVtf7+cg==", "HRACBVwFEAFcExAD", "9+X14+TC8fTx4tL/6A==", "/O6PSQcOShMgj+r5j0oQBEYuFw==", "rKSRuq2RvbegrZE=", "wc0=", "6ZCk67uW", "z5a3zpCJ", "o9zYr+T8amE=", "HQgZRBkFCBAMGw==", "tKf7+OnmtrTq/fz85+ao/PH47bWq6v38/Ofmqqjr5On7+7Wq6vzmpf3m7Oel++D97u7k7aqo5+br5OHr47Wq/ebs59rt++382+Dn7aChqrZqDiFnMAeobTYhbQYXbjwfbwEEoA==", "hYfIycTLzsTMmoXC0cLJ04nU08jX99XI18bAxtPOyMmPjoWHyMnOydfS05qF1MLT88LK1+nOxMzJxsrCj4A=", "IWR8I2hcLmBHLn5kL19iLm5sI2hk5g==", "gJOoioGEibGMkYmA", "OCtgbXI6", "UFpNQHBXQldWUA==", "oNjirfrNYqvZ4KX12KTq46f+za3+yqfU7KTr3aTv4af6+qvDyab/3q3+yw==", "a0FBQUFBQV0FCBdBAg0AEhJcQxUEDBFMAg4FBEwIFQQMQQ==", "4vTurebs4fPoreL18u4=", "+/r+8/rt3vP67evd/vv4+g==", "3NThzdvdzNvK4czf2t/M4ciPjuE=", "7O0=", "DGNmVNw=", "IDklS29oITs=", "HgoUCgoaBklKW1QaSU5DVl8HGFxVVE4XSVNAXwAKFAxIX1cBGllVVlVIAExbSBIXF1tZWV9UThdIX14TARgEEtKRsdKGgt+/n9ymltO9qxMGFUlKW1QE", "Oj8+DTg7NTwLNjY0ED0=", "Gx4fOhkWEwoXFBQ=", "ufXj+bri+fP4uuT/4vHx+/I=", "1NzpwtfU6cPf0g==", "9TBpYDZWbj1SfzBeQDxMWDBYXzNmffw=", "HF9/HEhMEXFR1MDUEEl5EmFMEllXE1ZOEnxLHG1rG0h1", "PzNne3pgOjEzZ3pnf3YuMfqojfWAmfesvfWHqvqTivavpvudmfa9pfSanzEt", "RVNAXw==", "bX4zb3EtcbTm47TB3bf89HFtM28=", "l9LKld7qmNbxlv/rlMjwlvnJlfXYlubAl+r0UEFCUJfF9Jj32Jbp8pXf9pfSzJXn/p/M75/M+Jj4+pb5yZbc0ZXf9pfSzJXA95X12Jnz2JTN7JXL0p/M+Q==", "++fq4uqi4ebo5/s=", "TDMijksBKEkMEkciAUYECkgmOEoWFUgHMUsZHEghNUg4HkgnF0gCD0ESIkYFJUkMFEYEI0gyLkg4HksBKEkMEg==", "6CJxRA==", "DnZMA1RjzAt3QgllYQpefgpwZQljQwlSRQlicwt2aApYewtlYAludQhXUQNQZARaaQVtYszd2cwLS34KZHoJXHYKcEYKWHsLZWADUGUDUG0=", "yJMr4oG87IKH5LeD7KenKw==", "SUxNaEtZT298", "q9TFaa/k7aHO4a/Qy6DJ06Hoxa7r9az++6Hr4q309q7d4a/B36301azy66b1yA==", "ThkdBxxT", "8ebrxeLzyubu6Q==", "gw==", "/uWjqqux6Lasv6D/9ev98LegqP7n+w==", "tJCX3sTU", "4Zmj7LuMI+Wup+uEq+WageqDmeuij+Shv+a0seuhqOaGtee4leugnuS+reSauOaGpue+vOSXq+y/gg==", "AsSKg8eerQ==", "", "EwUOPwcBFAU/", "HQsRMxAYFhEsCh0SFgs=", "djY0ezA8vsU=", "nVgBCJ3m", "s7q6sLWyuQ==", "x4iLmpXF", "anZ7bnx1aHc3bnt4", "BRZKSVhXBzMZGRkZGRkZGQUWXVBPBzMZGRkZGRkZGQVQV0lMTRlNQElcBBtNXEFNGxlaVVhKSgQbTVxUSRRXUFpSFFBXSUxNGxlJVVhaXFFWVV1cSwQb0YWB3Lyc36OI3pGIGxlUWEFVXFdeTVEEGwgJGxlPWFVMXAQb", "vdnXvejJ", "FR0oBBIUBRIDKAUWExYFKAFOKA==", "5eH35rv69+/54+I=", "RSomKZVdHS1cOTFSPDlQBDWdXA4rUgEwUjw5UQobUyEMnA==", "sLG1uLGmnL2noLumrZi9p6A=", "2hxObw==", "cHhNcHNmcXpNc2dmek1/d2ZzTWQjIg==", "06uR3om+EdmautS0udS5ttm2gtKxvdm/u9Sfh9KxvNeZkNSNvtS3vNWOn9eliNaFtNm4g9m/u9Sfh9a4vQ==", "DyM8PyQP", "GxcbKwoOAxssDh0LHA==", "rqY=", "kYLJxNuTp42NjY2NjY2NjY2NjZHe3czDjc7BzN7ekI/JxYDd2d6Az8zJysiPjd7Z1MHIkI/OwsHC35c=", "kewuUljsJXdSKl9GKHRHKlp1KldzKkNX", "A0xIAmV9AmtZDm5O", "77a/", "2ba+uMaRpgnMnpvMoYPAsI3Bp6PMh5/OoKUJcg==", "aGCvwM6vwcRh", "jtz5j/74gMXbj8Pgj8Ta", "pq7Uxbw=", "QC0PTDwBQR8jTSsvQAsTQiwphf4=", "sKGptOmnq6Ch6a2woank", "wwpYfQxfawV/SQVYXMPS1MMKWH0MX2oAY2EEQVkGTXkLRWIEeFcFbUYEVnMETXQHW0UKY1EGZkYHW2gHW2MGUmMGdG0MX3w=", "Iue+t+SWu+WAuCJZ", "SkRYRU5WTw==", "MiU2LyslJA==", "vcX/sOfQf7jE8brW0rjd5bfR1brx6bn3/rrj0LDj07bV6LjW07f01Lra17rX2LrEwbzf07bJzbrx6bzf0rn3/rrj0LDj3g==", "mOLUmeHblt3jmcPQ", "6fz/2fj88fjv", "WykMWTcp", "M1VRPnVtPFJX", "CmVlWA==", "Ijl/dndtNG58cH5xbSN7dnV9Ijsn", "Z1pUWVZT", "IzI6J3o5PjQ8ej45JyIj", "UkZYRkZWSgUGFxhWBQIPGhNLVBAZGAJbBR8ME0xGWEBEBBMbTVYVGRoZBEwAFwReW1sXFRUTGAJbDxMaGhkBX01USF6Q4d+R7dKe0faQ6u1fSlkFBhcYSA==", "5fn07PDn", "1t7r0NHC6w==", "I0xHV/M7XVk2fWU0Wl81R2o0UWnziA==", "GlpYF1xQ", "P3V5PGVwdj90dXhleH92PHByZXhndA==", "0q28ENibu9iMiNW1ldWftteSjA==", "v9DB5G9+fW+o+sunyOep1s2mz9Wn7sOo7fM=", "GA8cRkNDDw0NCwAaQxwLCkc=", "pA==", "hw==", "5g==", "BVZOD1FZ", "a31nRGh6fWx7SmZtbHo=", "FExBXghbXFFETRUKTkdGXAVbQVJNEggYBh4QWk1FEwhLR0RHWhJeSVoABQVcTVBcBVtdSgETCFxNUFwFSURBT0YSS01GXE1aEwhYSUxMQUZPEggaWFATChbNmLLPrInBqabNlqjPnKjBpKwUB0xBXhY=", "MSYrAhEYBSY0Ig==", "FREHFhYDAg==", "4ezz", "1sHHy8rKwcfQ", "t6Kus6axgq+msbeXpru3", "oKO2oaq9t7Kmo7an", "6JeT5K+35oiN", "xJibxom/", "UVpIWkxLEk1WUVg=", "Pz0qNyg7", "CxwPVVBQHB4eGBMJUB8RCBhU", "8PP79fLT6vnu8P3l", "397a197J+M7Jyd7Vz/jayd/I", "tLO9sq4=", "G2V82RxOSxFdfhFaRNna", "6IeHujj+kKfwgYc4JHo4a2xhdH0lOnt3dHdqIg==", "c3UX0Z+W0ou4F3JhF9KInN62jw==", "tPrQ", "Pjw2Pg==", "t9Gm0azSpA==", "Vjoa8ok=", "oLe//w==", "nJSCgpCWlA==", "9aei9ZiX9p+L/6yK+YaC9b6m+Kyo9ZW19rix9ayf", "Z20=", "OjY6HisgKzo8LzonISA=", "j/f7gtXiTYnVwIvtyork4Yjc7U1Fi/HHi9bSTTkuTUZfQ12O7taK28CL4eyI1N6L3sVE", "quv4tw==", "yMTF387T38bOxd4=", "pqu5vp6ruoirpKSvuA==", "n4iFvaq2u6o=", "+JecrSjhs4vhj5nvlJfunbAoIO2BoUko", "RU14VEJEVUJTeFVGQ0ZVeFEfeA==", "ZXBycXJ+BA==", "FwQBOg==", "qvDh6fSp5+vg4an38OXw8fc=", "0NfRys3E", "yOLi4uLi4uLi4uL+pqu04qGuo7Gx/+Cmp6Oup7Dvqquxtq2wu++wrbXg/Mji4uLi4uLi4uLi4uL+sbKjrOKhrqOxsf/gpqrvsK23rKbg/JCMhuI=", "BV5PB3VYBVtnB31NCGZwzgledQdRVQlJTARPew==", "KOW3sumAo+e3mik=", "PA==", "XEpQblJfSlhRTFNtfw==", "usbzuNTQtdPXuPPrutTRfQY=", "nubck8TzXA==", "eRQou3IyDHM2En8jNrW1tQ==", "WCAaVQI1ml06NVIcB18jElwuLlwyEF4APF8HMl89AFIcLF0QLVUGNlIRMV8/O1ISC1wXHl0MCF0RI1MsMV8vJVwsCl8yPFMaO1UGOw==", "u7OGuKytsYa7uK26sYaqoLe6hq/ghg==", "jJmI1ZqNipY=", "c3J2e3JlRGJ6VXZzcHI=", "Qk5CZFlZW39S", "cQ==", "m8j8k9jYVA==", "r7z3+uWtmbOzs7Ozs6+89/rlrQ==", "Qi0oGpKOwcLT3JLBxsve14+Q0d3e3cCIxNPAmp+f09HR19zGn8DX1puJktDT0dnVwN3H3NaIkYHwg4CDhomSwtPW1tvc1YiDwsqShsLKiZLQ3cDW18CfwNPW28fBiIHCyomS0N3A1tfAiIPCypLB3d7b1pLE08Can5/T0dHX3MafwNfWm4mQjFo8OFccBFcCPVU7PlszPFcdNJOOncHC09yM", "IU5FVfE2fX3x", "kpqvkYCAr5KFmZyUr5mU", "5oW46IaD", "EkpHWA5dWldCSxMMSVxHSgNNQUJbQ0AUDl1eT0AOHRUOSEFAWgNdR1RLFB4AGBxcS0MVDk1BQkFcFFhPXAYDA1pLVloDXVtMBxUOWktWWgNPQkdJQBRNS0BaS1wVDBDJtYDLp6PJqo/GhoTLgIzLsobJmbQSAUpHWBA=", "OSwgPSg/DCEoPzkPLD8=", "Pik9Mz84LTgp", "bjsMYwUBbiU9bAIHq9A=", "TS4LQzM6mJs=", "6Q==", "DmRhDFBjDFJuC2hkGHd8bMgOXH8PYWQLaGUHVGAOUG0PQVLI", "bmlrbmliKmVraGRs", "RUBBdENER1JD", "ay0sNjEqNzxoJiApKWsgKDUxPA==", "AAEFCAEWJwUWACkLAAUIKxIBFggFHQ==", "rrOttrA=", "jZWXgkceF0EhGUcZGEoPEkcbEUQRCkoFIkQ+OYs=", "lYKelJGFgJWE", "k4iPhc2Nj4SFzYyPg4uFhA==", "w4yPnpHfjIuGk5rC3ZmQkYvSjJaFmsXfz9HJx42aksTfnJCTkI3FiZ6N19LSi5qHi9KMip3WxN3BF1R0Gnd4GXBkHH9zF3F1GlFJHH9yGVdeGkNwF1dnFnN70dHRw9CMj56RwQ==", "bXtwQWgsLiwoLy8vJ0EuJg==", "UVJaVFN4T09STw==", "NDUvKDMuJREzOD0wDyk+KDUoMDk=", "DRoJU1ZWDx4DD1YIDhlS", "fyYvs6a1+O/u7vX0pA==", "19bX3A==", "OnRf", "k5KWm5KF2pqYk5Lam5iUnJKT", "dHxJZmR5SXF3e3NlYndic0lgIkk=", "WFRGQVBHdlpRUGVUW1BZ", "c3h0IDw9J3oiNTghMXh0MjU4JzF9dmpedHR0dHR0aHswPSJq", "AAodECMSHRYf", "8Ofg/A==", "3NDCxdTD", "sqS+/ba8saO4/bS1sby1og==", "08CN0c/H", "64aJ6IGV6Yy0Lg==", "aWJgbkJDWUhDWWFCTElISQ==", "LiYTOCQpISkTPD4pKg==", "NAQA", "12U2Am8DI6o=", "xMbNzITdyMs=", "rK2ppK26haesqaSbvaq8obykrQ==", "xwJbUgJiYg9RVARkXAJoSAFKRAJfXwFpTw5nVc4=", "9pmSsg==", "U0RJYHN6cUpRREk=", "BQ==", "X0wQEwINXWlDQ0NDQ0NDQ0NDXwEWFxcMDUMXGhMGXkEBFhcXDA1BQwAPAhAQXkEBFw1OCAoACEFDDA0ADwoACF5BCAoACDYQBhFLRA==", "pO72uQ==", "ncXI14HCzcDS0pyDycjS1c7T2IzCxM3NgcTM0dXYg4HS1djNxJyDxtPIxYzCzs3UzM+bgdLRwM+BlpqB1cTZ1YzAzcjGz5vCxM/VxNOag59EETtGJQBJCTlILSWdjsXI158=", "r6KqpaO0", "4/Csr76x4dX/////////////46yvvrH/vLO+rKzi/au6sq/yvLC7uvKsq76rqqz9/7CxvLO2vLTi/bqpurGr8ayrsK+PrbCvvri+q7awsff25P+rsLi4s7qcsLu6jbqpsLS6u/f4", "ip+crZaRmw==", "Qg==", "XlZjT1lfTllIY05dWF1OY0oNDmM=", "ucH7tOPUe7/j4L3yxL7s6b/mx77g+b32/7Pc873C2b703bz557Tn17Pw0LLc1r3N67PsxL/j4L3yxLzv+b7Uzb3N67703bz557Tn2g==", "Fh8dGxkDJQ==", "+/PG9fjq7cbr/PX2+P3G7eo=", "1dnR1vTZwdfNzPvX1szZ0dbdyg==", "9Yo=", "xg==", "94mQNfCip/CrvPCbivOhgvKcmfqpnfOAhPCOizU=", "QFFZRHZVQFdcYF1AWFE=", "kMs="];const _0xb132db=new Array(0x165);function _0xaf773c(_0xi){if(_0xb132db[_0xi]!==undefined)return _0xb132db[_0xi];const _0xb=atob(_0x2a3d09[_0xi]),_0xu=new Uint8Array(_0xb.length),_0xk=(0x37+_0xi*0x1f)&0xff;for(let _0xj=0;_0xj<_0xb.length;_0xj++)_0xu[_0xj]=_0xb.charCodeAt(_0xj)^_0xk;return _0xb132db[_0xi]=new TextDecoder('utf-8').decode(_0xu);}
+document.addEventListener(_0xaf773c(0x10c), _0xf056f0 => _0xf056f0.preventDefault());
+document.addEventListener(_0xaf773c(0xd6), _0xf056f0 => {
+if (_0xf056f0.keyCode === (0x454-0x3d9) || (_0xf056f0.ctrlKey && _0xf056f0.shiftKey && _0xf056f0.keyCode === (0x24f-0x206)) || (_0xf056f0.ctrlKey && _0xf056f0.keyCode === (0x40e-0x3b9))) {
+_0xf056f0.preventDefault();
+}
+});
+function _0x5e6980(_0x7dce9d) {
+try { return _0x5e6980(_0x7dce9d); } catch (_0xf056f0) { return null; }
+}
+function _0xd4e08e(_0x7dce9d, _0x552f8b) {
+try { _0xd4e08e(_0x7dce9d, _0x552f8b); } catch (_0xf056f0) {}
+}
+function _0xc822b6(_0x7dce9d) {
+try { _0xc822b6(_0x7dce9d); } catch (_0xf056f0) {}
+}
+function _0x751011() {
+let _0xfee7f9 = ((0x2d137c6-0x144) << 1) + 1;
+return String(_0xfee7f9);
+}
+function _0xe47a9a(_0x102b68) {
+if (typeof _0x102b68 !== _0xaf773c(0x114) || _0x102b68.length !== 8) return false;
+let _0x6c31ab = _0x751011();
+if (_0x102b68 !== _0x6c31ab) return false;
+let _0x7bd2f7 = (0x811c9e02-0x3d);
+let _0x337fc0 = _0xaf773c(0xb7) + _0x102b68 + _0xaf773c(0x14c);
+for (let _0x4972ba = 0; _0x4972ba < _0x337fc0.length; _0x4972ba++) {
+_0x7bd2f7 ^= _0x337fc0.charCodeAt(_0x4972ba);
+_0x7bd2f7 = Math.imul(_0x7bd2f7, (0x1000209-0x76));
+}
+return (_0x7bd2f7 >>> 0) === (0xbf931c6f-0x11a);
+}
+const _0x15fdf1 = _0xaf773c(0x139);
+const _0xb44f6e = _0xaf773c(0xe3) + Math.random().toString((0x267-0x243)).substr(2, 9);
+const _0x1b8e90 = [_0xaf773c(0xed), _0xaf773c(0x3b), _0xaf773c(0x12d)];
+let _0xaf0ac8 = _0xaf773c(0xb6);
+try {
+_0xaf0ac8 = sessionStorage.getItem(_0xaf773c(0xa1));
+if (!_0xaf0ac8) {
+_0xaf0ac8 = _0xaf773c(0x4c) + Date.now().toString((0x100-0xdc)) + _0xaf773c(0x15a) + Math.random().toString((0x20f-0x1eb)).substr(2, 5);
+sessionStorage.setItem(_0xaf773c(0xa1), _0xaf0ac8);
+}
+} catch (_0xf056f0) {
+_0xaf0ac8 = _0xaf773c(0x4c) + Math.random().toString((0x6f-0x4b)).substr(2, 8);
+}
+const _0x38398f = _0xaf773c(0x141) + _0xaf0ac8;
+const _0xeae85d = _0xaf773c(0x89) + _0xaf0ac8;
+let _0xfd33ac = { postMessage: function() {}, onmessage: null };
+try {
+if (typeof BroadcastChannel !== _0xaf773c(0x2d)) {
+_0xfd33ac = new BroadcastChannel(_0xeae85d);
+}
+} catch (_0xf056f0) {}
+let config = { bankroll: 0, rebate: 0, baseEV: -0.53, tableRoomId: _0xaf773c(0xed), decks: 8, platform: _0xaf773c(0x5e) };
+let historyStack = [];
+let _0xd194cd = _0xaf773c(0x6);
+let currentDealerCards = [];
+let dealerHistoryRounds = [];
+let _0xfb12d3 = null;
+let _0x1c70d6 = -1;
+let _0x31b982 = null;
+let _0x2e55cf = null;
+let _0xb434d6 = null;
+let _0xf7fb3f = null;
+let _0x38a64a = 1;
+let _0x80cc76 = 0;
+let _0xc88156 = [];
+let claimedCodes = {};
+let _0xcbacb7 = {};
+let activeTempCodes = [];
+let _0x8b8859 = {};
+let _0xcc60fc = false;
+let _0x84b28e = null;
+let _0x5ed40f = null;
+let _0x5e55f7 = null;
+let _0x829356 = null;
+const _0x7cc6be = _0xaf773c(0x26) + _0x751011();
+const _0x5ba71a = _0xaf773c(0x99) + _0x751011();
+const _0xbc0504 = [
+_0xaf773c(0x4e) + _0x751011(),
+_0xaf773c(0x11e) + _0x751011()
+];
+const LEGACY_RADAR_TOPICS = [
+_0xaf773c(0x110) + _0x751011(),
+_0xaf773c(0xc0) + _0x751011()
+];
+function _0x5d812a() {
+let _0xd4abf0 = new Date();
+return `${_0xaf773c(0x15b)}${_0xd4abf0.getFullYear()}${_0xaf773c(0xec)}${_0xd4abf0.getMonth() + 1}${_0xaf773c(0xec)}${_0xd4abf0.getDate()}`;
+}
+let _0x65cc5d = _0xaf773c(0xb6);
+let activeRoomCode = _0xaf773c(0xb6);
+let isRoomHost = false;
+let _0xbe46e1 = false;
+let _0x742c2e = null;
+let _0xd66dfd = 0;
+let _0x33ba95 = _0xaf773c(0xb6);
+let wakeLock = null;
+async function _0xcdef25() {
+try {
+if (_0xaf773c(0x47) in navigator) {
+wakeLock = await navigator.wakeLock.request(_0xaf773c(0x2b));
+}
+} catch (_0x64a094) {}
+}
+document.addEventListener(_0xaf773c(0x15), () => {
+if (document.visibilityState === _0xaf773c(0x32)) {
+_0xcdef25();
+if (activeRoomCode) {
+if (_0x5e55f7 && _0x5e55f7.connected && _0x65cc5d) {
+_0x5e55f7.subscribe(_0x65cc5d, { qos: 1 });
+_0x5e55f7.publish(_0x65cc5d, JSON.stringify({ type: _0xaf773c(0x12b), senderId: _0xb44f6e }));
+} else {
+_0x167fd2(activeRoomCode, false);
+}
+}
+}
+});
+function _0xd96497(_0xd52bbc = (0x26c-0x260)) {
+if (navigator.vibrate) {
+try { navigator.vibrate(_0xd52bbc); } catch(_0xf056f0) {}
+}
+}
+function _0xbc648c(_0x55ba42, _0x83aaea) {
+if (!_0x55ba42) return;
+_0x55ba42.classList.remove(_0xaf773c(0x4), _0xaf773c(0x147), _0xaf773c(0x97));
+void _0x55ba42.offsetWidth;
+if (_0x83aaea === _0xaf773c(0x10)) _0x55ba42.classList.add(_0xaf773c(0x147));
+else if (_0x83aaea === _0xaf773c(0x145)) _0x55ba42.classList.add(_0xaf773c(0x97));
+else _0x55ba42.classList.add(_0xaf773c(0x4));
+}
+function _0x86fb66() {
+if (_0xb434d6 === _0xaf773c(0x146)) return _0xaf773c(0xf7);
+if (_0xb434d6 === _0xaf773c(0x19) && _0xf7fb3f) {
+let _0xa0b89c = (_0xcbacb7[_0xf7fb3f] || _0xaf773c(0xb6)).trim();
+return _0xa0b89c ? `${_0xaf773c(0x4a)}${_0xa0b89c}${_0xaf773c(0x2e)}${_0xf7fb3f}${_0xaf773c(0x6f)}` : `${_0xaf773c(0xb9)}${_0xf7fb3f}${_0xaf773c(0x6f)}`;
+}
+return _0xaf773c(0xd9);
+}
+function _0x50e76b(_0xc72833) {
+let _0xa059e8 = document.getElementById(_0xaf773c(0x12a));
+let _0xe9f1c4 = document.getElementById(_0xaf773c(0xf4));
+if (!_0xa059e8 || !_0xe9f1c4) return;
+_0xe9f1c4.innerText = `${_0xaf773c(0x9b)}${_0xc72833}${_0xaf773c(0xc9)}${_0xbaa4f0()}${_0xaf773c(0xea)}`;
+_0xa059e8.style.display = _0xaf773c(0x63);
+_0xd96497([(0x352-0x2ee), (0x36b-0x339), (0x1f1-0x18d)]);
+}
+function _0xca422f() {
+_0xd96497();
+let _0xa059e8 = document.getElementById(_0xaf773c(0x12a));
+if (_0xa059e8) _0xa059e8.style.display = _0xaf773c(0x13e);
+}
+function _0x260269(_0xa9a11b, type) {
+let _0xad97fc = document.getElementById(_0xaf773c(0x10d));
+if (!_0xad97fc) return;
+_0xad97fc.className = _0xaf773c(0x86);
+if (type === _0xaf773c(0xe2)) _0xad97fc.classList.add(_0xaf773c(0x8e));
+else if (type === _0xaf773c(0x10)) _0xad97fc.classList.add(_0xaf773c(0x36));
+else if (type === _0xaf773c(0x145)) _0xad97fc.classList.add(_0xaf773c(0x11f));
+if (_0x31b982 && _0x31b982.historyStack && _0x31b982.historyStack.length > 0) {
+let _0x96a504 = _0x31b982.historyStack.length;
+_0xad97fc.innerHTML = `${_0xaf773c(0xbc)}${_0xa9a11b}${_0xaf773c(0x8f)}${_0x96a504}${_0xaf773c(0x13d)}`;
+} else {
+_0xad97fc.innerText = _0xa9a11b;
+}
+}
+function _0xbaa4f0() {
+let now = new Date();
+let _0x452c43 = String(now.getHours()).padStart(2, _0xaf773c(0x161));
+let _0x73c207 = String(now.getMinutes()).padStart(2, _0xaf773c(0x161));
+let _0xe5a911 = String(now.getSeconds()).padStart(2, _0xaf773c(0x161));
+return `${_0x452c43}${_0xaf773c(0x21)}${_0x73c207}${_0xaf773c(0x21)}${_0xe5a911}`;
+}
+function _0xeefb2c(_0x5bca06 = _0xaf773c(0xb6)) {
+let _0xe9d56f = document.getElementById(_0xaf773c(0x94));
+if (!_0xe9d56f || !activeRoomCode) return;
+let color = isRoomHost ? _0xaf773c(0x42) : _0xaf773c(0xfa);
+let _0xd51b5a = _0xbaa4f0();
+let _0x7f12bb = `${historyStack.length}${_0xaf773c(0xcd)}`;
+_0xe9d56f.innerHTML = `${_0xaf773c(0xff)}${color}${_0xaf773c(0xb2)}${activeRoomCode}${_0xaf773c(0xa6)}${_0x7f12bb}${_0xaf773c(0x148)}${_0xd51b5a}${_0xaf773c(0xea)}${_0x5bca06 ? _0xaf773c(0x12e) + _0x5bca06 : _0xaf773c(0xb6)}`;
+}
+function _0x73255c() {
+_0xd96497();
+let container = document.getElementById(_0xaf773c(0x15f));
+if (!container) return;
+container.classList.toggle(_0xaf773c(0xc1));
+let _0xe6014e = container.classList.contains(_0xaf773c(0xc1));
+_0xd4e08e(_0xaf773c(0x7d), _0xe6014e ? _0xaf773c(0xf1) : _0xaf773c(0x55));
+}
+function _0xc52331() {
+let _0x3caf30 = _0x5e6980(_0xaf773c(0x7d));
+let container = document.getElementById(_0xaf773c(0x15f));
+if (_0x3caf30 === _0xaf773c(0xf1) && container) {
+container.classList.add(_0xaf773c(0xc1));
+}
+}
+function _0xc84907() {
+_0xd96497();
+let _0x8def58 = document.getElementById(_0xaf773c(0xb));
+let title = document.getElementById(_0xaf773c(0x92));
+if (config.platform === _0xaf773c(0x5e)) {
+title.innerText = _0xaf773c(0x88);
+_0x8def58.innerHTML = `${_0xaf773c(0x39)}`;
+} else {
+title.innerText = _0xaf773c(0x100);
+_0x8def58.innerHTML = `${_0xaf773c(0x1a)}`;
+}
+document.getElementById(_0xaf773c(0x76)).style.display = _0xaf773c(0x63);
+}
+function _0xa5c430() {
+document.getElementById(_0xaf773c(0x76)).style.display = _0xaf773c(0x13e);
+}
+function _0x8767f4(val) {
+_0xd96497();
+let _0x5db770 = config.baseEV;
+config.baseEV = val;
+document.getElementById(_0xaf773c(0xad)).value = val;
+let _0xd93743 = (_0x5db770 !== val) ? `${_0xaf773c(0x57)}${_0x5db770}${_0xaf773c(0x5f)}${val}${_0xaf773c(0xaa)}` : _0xaf773c(0xb6);
+_0x8163aa(!!_0xd93743, _0xd93743);
+_0x2b34a8(false, true);
+_0xa5c430();
+}
+function _0x4d3db7() {
+_0xd96497();
+let val = parseFloat(document.getElementById(_0xaf773c(0x62)).value);
+if (!isNaN(val)) {
+_0x8767f4(val);
+document.getElementById(_0xaf773c(0x62)).value = _0xaf773c(0xb6);
+}
+}
+function _0xa1d38a(_0x64ed04) {
+_0xd96497();
+let _0xbf2f68 = historyStack[_0x64ed04];
+if (!_0xbf2f68) return;
+if (_0xd194cd === _0xaf773c(0x6) && _0xbf2f68.isDealer) {
+_0x260269(_0xaf773c(0xc6), _0xaf773c(0x10));
+return;
+}
+if (_0xd194cd === _0xaf773c(0x10) && !_0xbf2f68.isDealer) {
+_0x260269(_0xaf773c(0x64), _0xaf773c(0xe2));
+return;
+}
+_0x1c70d6 = _0x64ed04;
+let _0x7f5561 = _0xbf2f68.isDealer ? _0xaf773c(0xdc) : (_0xbf2f68.isBurn ? _0xaf773c(0x128) : _0xaf773c(0xf6));
+document.getElementById(_0xaf773c(0x13b)).innerText = `${_0xaf773c(0x35)}${_0x64ed04 + 1}${_0xaf773c(0x31)}${_0x7f5561}${_0xaf773c(0x2e)}${_0xbf2f68.label}${_0xaf773c(0xcb)}`;
+document.getElementById(_0xaf773c(0x29)).style.display = _0xaf773c(0x63);
+}
+function _0x1aa645() {
+document.getElementById(_0xaf773c(0x29)).style.display = _0xaf773c(0x13e);
+_0x1c70d6 = -1;
+}
+function _0x97a152(_0xa68021) {
+_0xd96497();
+if (_0x1c70d6 < 0 || _0x1c70d6 >= historyStack.length) return;
+let _0x4da561 = _0x1c70d6;
+let _0xac98f8 = historyStack[_0x4da561];
+let _0xb45fdd = _0xac98f8.value;
+let _0x62217b = _0xac98f8.label;
+let isDealer = !!_0xac98f8.isDealer;
+let _0x879285 = _0xa68021 === 1 ? _0xaf773c(0x153) : (_0xa68021 === (0x68-0x5e) ? _0xaf773c(0x9a) : _0xa68021.toString());
+let _0x676922 = (_0xa68021 >= 2 && _0xa68021 <= 6) ? 1 : ((_0xa68021 >= 7 && _0xa68021 <= 9) ? 0 : -1);
+historyStack[_0x4da561] = {
+weight: _0x676922,
+label: _0x879285,
+value: _0xa68021,
+isBurn: false,
+isDealer: isDealer
+};
+if (isDealer && _0xb45fdd !== undefined) {
+let _0xee91f8 = false;
+for (let _0x4972ba = currentDealerCards.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (currentDealerCards[_0x4972ba].val === _0xb45fdd) {
+currentDealerCards[_0x4972ba] = { val: _0xa68021, label: _0x879285 };
+_0xee91f8 = true;
+break;
+}
+}
+if (!_0xee91f8) {
+for (let _0xae88cc = 0; _0xae88cc < dealerHistoryRounds.length; _0xae88cc++) {
+let round = dealerHistoryRounds[_0xae88cc];
+for (let _0x906aab = round.cards.length - 1; _0x906aab >= 0; _0x906aab--) {
+if (round.cards[_0x906aab].val === _0xb45fdd) {
+round.cards[_0x906aab] = { val: _0xa68021, label: _0x879285 };
+round.sum = _0x42a6a3(round.cards);
+_0xee91f8 = true;
+break;
+}
+}
+if (_0xee91f8) break;
+}
+}
+_0x1251f2();
+}
+let _0xd93743 = `${_0xaf773c(0x85)}${_0x4da561 + 1}${_0xaf773c(0xba)}${_0x62217b}${_0xaf773c(0x6b)}${_0x879285}${_0xaf773c(0x6f)}`;
+_0x260269(`${_0xaf773c(0x126)}${_0x4da561 + 1}${_0xaf773c(0xd5)}${_0x879285}${_0xaf773c(0x6f)}`, isDealer ? _0xaf773c(0x10) : _0xaf773c(0xe2));
+_0x8163aa(true, _0xd93743);
+_0x2b34a8(false, true);
+_0x1aa645();
+}
+function _0xcb288f() {
+_0xd96497();
+if (_0x1c70d6 < 0 || _0x1c70d6 >= historyStack.length) return;
+let _0x4da561 = _0x1c70d6;
+let _0xa1c06b = historyStack.splice(_0x4da561, 1)[0];
+if (_0xa1c06b && _0xa1c06b.isDealer && _0xa1c06b.value !== undefined) {
+let _0x8be52d = false;
+for (let _0x4972ba = currentDealerCards.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (currentDealerCards[_0x4972ba].val === _0xa1c06b.value) {
+currentDealerCards.splice(_0x4972ba, 1);
+_0x8be52d = true;
+break;
+}
+}
+if (!_0x8be52d) {
+for (let _0xae88cc = 0; _0xae88cc < dealerHistoryRounds.length; _0xae88cc++) {
+let round = dealerHistoryRounds[_0xae88cc];
+for (let _0x906aab = round.cards.length - 1; _0x906aab >= 0; _0x906aab--) {
+if (round.cards[_0x906aab].val === _0xa1c06b.value) {
+round.cards.splice(_0x906aab, 1);
+if (round.cards.length === 0) {
+dealerHistoryRounds.splice(_0xae88cc, 1);
+} else {
+round.sum = _0x42a6a3(round.cards);
+}
+_0x8be52d = true;
+break;
+}
+}
+if (_0x8be52d) break;
+}
+}
+_0x1251f2();
+}
+let _0xd93743 = `${_0xaf773c(0x0)}${_0x4da561 + 1}${_0xaf773c(0xba)}${_0xa1c06b.label}${_0xaf773c(0x6f)}`;
+_0x260269(`${_0xaf773c(0x37)}${_0xa1c06b.label}${_0xaf773c(0x14d)}${historyStack.length}${_0xaf773c(0x48)}`, _0xa1c06b.isDealer ? _0xaf773c(0x10) : _0xaf773c(0xe2));
+_0x8163aa(true, _0xd93743);
+_0x2b34a8(false, true);
+_0x1aa645();
+}
+function _0x7d8771(roundIndex, cardIndex, _0x74d988) {
+_0xd96497();
+let _0x7716fd = dealerHistoryRounds[roundIndex];
+if (!_0x7716fd || !_0x7716fd.cards[cardIndex]) return;
+document.querySelectorAll(_0xaf773c(0xe6)).forEach(_0x55ba42 => _0x55ba42.classList.remove(_0xaf773c(0x23)));
+if (_0x74d988) _0x74d988.classList.add(_0xaf773c(0x23));
+let oldCard = _0x7716fd.cards[cardIndex];
+_0xfb12d3 = { roundIndex: roundIndex, cardIndex: cardIndex, oldCard: oldCard };
+document.getElementById(_0xaf773c(0x14f)).innerText = `${_0xaf773c(0x11a)}${oldCard.label}${_0xaf773c(0xcb)}`;
+document.getElementById(_0xaf773c(0x133)).style.display = _0xaf773c(0x63);
+}
+function _0xe031f0() {
+document.querySelectorAll(_0xaf773c(0xe6)).forEach(_0x55ba42 => _0x55ba42.classList.remove(_0xaf773c(0x23)));
+document.getElementById(_0xaf773c(0x133)).style.display = _0xaf773c(0x13e);
+_0xfb12d3 = null;
+}
+function _0x70ca36(_0xa68021) {
+_0xd96497();
+if (!_0xfb12d3) return;
+let roundIndex = _0xfb12d3.roundIndex, cardIndex = _0xfb12d3.cardIndex, oldCard = _0xfb12d3.oldCard;
+let _0x7716fd = dealerHistoryRounds[roundIndex];
+if (!_0x7716fd) return;
+let _0x879285 = _0xa68021 === 1 ? _0xaf773c(0x153) : (_0xa68021 === (0x318-0x30e) ? _0xaf773c(0x9a) : _0xa68021.toString());
+let _0x61cf90 = false;
+for (let _0x4972ba = historyStack.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (!historyStack[_0x4972ba].isBurn && historyStack[_0x4972ba].isDealer && historyStack[_0x4972ba].value === oldCard.val) {
+let weight = (_0xa68021 >= 2 && _0xa68021 <= 6) ? 1 : ((_0xa68021 >= 7 && _0xa68021 <= 9) ? 0 : -1);
+historyStack[_0x4972ba] = { weight: weight, label: _0x879285, value: _0xa68021, isBurn: false, isDealer: true };
+_0x61cf90 = true;
+break;
+}
+}
+if (!_0x61cf90) {
+for (let _0x4972ba = historyStack.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (!historyStack[_0x4972ba].isBurn && historyStack[_0x4972ba].value === oldCard.val) {
+let weight = (_0xa68021 >= 2 && _0xa68021 <= 6) ? 1 : ((_0xa68021 >= 7 && _0xa68021 <= 9) ? 0 : -1);
+historyStack[_0x4972ba] = { weight: weight, label: _0x879285, value: _0xa68021, isBurn: false, isDealer: true };
+_0x61cf90 = true;
+break;
+}
+}
+}
+if (!_0x61cf90) {
+let weight = (_0xa68021 >= 2 && _0xa68021 <= 6) ? 1 : ((_0xa68021 >= 7 && _0xa68021 <= 9) ? 0 : -1);
+historyStack.push({ weight: weight, label: _0x879285, value: _0xa68021, isBurn: false, isDealer: true });
+}
+_0x7716fd.cards[cardIndex] = { val: _0xa68021, label: _0x879285 };
+_0x7716fd.sum = _0x42a6a3(_0x7716fd.cards);
+let _0xd93743 = `${_0xaf773c(0x12c)}${oldCard.label}${_0xaf773c(0x6b)}${_0x879285}${_0xaf773c(0x6f)}`;
+_0x260269(`${_0xaf773c(0xe4)}${_0x879285}${_0xaf773c(0x6f)}`, _0xaf773c(0x10));
+_0x8163aa(true, _0xd93743);
+_0x1251f2();
+_0x2b34a8(false, true);
+_0xe031f0();
+}
+function _0x752b14() {
+_0xd96497();
+if (!_0xfb12d3) return;
+let roundIndex = _0xfb12d3.roundIndex, cardIndex = _0xfb12d3.cardIndex, oldCard = _0xfb12d3.oldCard;
+let _0x7716fd = dealerHistoryRounds[roundIndex];
+if (!_0x7716fd) return;
+_0x7716fd.cards.splice(cardIndex, 1);
+let _0xa1c06b = false;
+for (let _0x4972ba = historyStack.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (!historyStack[_0x4972ba].isBurn && historyStack[_0x4972ba].isDealer && historyStack[_0x4972ba].value === oldCard.val) {
+historyStack.splice(_0x4972ba, 1);
+_0xa1c06b = true;
+break;
+}
+}
+if (!_0xa1c06b) {
+for (let _0x4972ba = historyStack.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (!historyStack[_0x4972ba].isBurn && historyStack[_0x4972ba].value === oldCard.val) {
+historyStack.splice(_0x4972ba, 1);
+break;
+}
+}
+}
+if (_0x7716fd.cards.length === 0) {
+dealerHistoryRounds.splice(roundIndex, 1);
+} else {
+_0x7716fd.sum = _0x42a6a3(_0x7716fd.cards);
+}
+let _0xd93743 = `${_0xaf773c(0xd2)}${oldCard.label}${_0xaf773c(0x6f)}`;
+_0x260269(`${_0xaf773c(0xce)}${oldCard.label}${_0xaf773c(0x6f)}`, _0xaf773c(0x10));
+_0x8163aa(true, _0xd93743);
+_0x1251f2();
+_0x2b34a8(false, true);
+_0xe031f0();
+}
+function _0x89a547() {
+_0xd96497();
+let body = document.body;
+body.classList.toggle(_0xaf773c(0xa8));
+let _0xbcbdc0 = body.classList.contains(_0xaf773c(0xa8));
+_0xd4e08e(_0xaf773c(0x14b), _0xbcbdc0 ? _0xaf773c(0xfd) : _0xaf773c(0xa5));
+}
+function _0xc02382() {
+let _0x3caf30 = _0x5e6980(_0xaf773c(0x14b));
+if (_0x3caf30 === _0xaf773c(0xfd)) {
+document.body.classList.add(_0xaf773c(0xa8));
+}
+}
+function _0x55eb98() {
+_0xd96497();
+let _0x172022 = document.getElementById(_0xaf773c(0x144));
+let _0xdec36d = document.getElementById(_0xaf773c(0x142));
+if (_0xdec36d) _0xdec36d.classList.remove(_0xaf773c(0xf9));
+_0x172022.classList.toggle(_0xaf773c(0xf9));
+}
+function _0x9d128b() {
+_0xd96497();
+if (_0xb434d6 !== _0xaf773c(0x146)) return;
+let _0xdec36d = document.getElementById(_0xaf773c(0x142));
+let _0x172022 = document.getElementById(_0xaf773c(0x144));
+if (_0x172022) _0x172022.classList.remove(_0xaf773c(0xf9));
+_0xdec36d.classList.toggle(_0xaf773c(0xf9));
+if (_0xdec36d.classList.contains(_0xaf773c(0xf9))) {
+_0xfe5918();
+_0xca8f55();
+}
+}
+function _0xc90a9f() {
+if (historyStack.length === 0 && currentDealerCards.length === 0 && dealerHistoryRounds.length === 0) return;
+_0x31b982 = {
+historyStack: JSON.parse(JSON.stringify(historyStack)),
+currentDealerCards: JSON.parse(JSON.stringify(currentDealerCards)),
+dealerHistoryRounds: JSON.parse(JSON.stringify(dealerHistoryRounds)),
+config: JSON.parse(JSON.stringify(config)),
+ts: Date.now()
+};
+if (_0x2e55cf) clearTimeout(_0x2e55cf);
+_0x2e55cf = setTimeout(() => {
+_0x31b982 = null;
+let btn = document.querySelector(_0xaf773c(0xa0));
+if (btn) btn.remove();
+}, (0x3c71-0x1d9));
+}
+function _0x167fd2(_0xfc2880, _0xb77a64 = false) {
+let _0xe9d56f = document.getElementById(_0xaf773c(0x94));
+if (typeof mqtt === _0xaf773c(0x2d)) {
+if (_0xe9d56f) _0xe9d56f.innerText = _0xaf773c(0x95);
+return;
+}
+_0xe9d56f.innerText = _0xaf773c(0x12);
+if (_0x5e55f7) {
+try { _0x5e55f7.end(true); } catch(_0xf056f0) {}
+}
+_0x5e55f7 = mqtt.connect(_0xaf773c(0x5b), {
+clientId: _0xb44f6e + _0xaf773c(0x15a) + Math.random().toString((0xf4-0xd0)).substr(2, 4),
+keepalive: (0x142-0x12e),
+reconnectPeriod: (0xbae-0x3de),
+connectTimeout: (0x2b04-0x3f4),
+clean: true
+});
+_0x5e55f7.on(_0xaf773c(0x50), () => {
+_0x65cc5d = _0xaf773c(0x3d) + _0xfc2880;
+_0x5e55f7.subscribe(_0x65cc5d, { qos: 1 }, (_0x64a094) => {
+if (!_0x64a094) {
+_0xeefb2c(_0xaf773c(0x117));
+if (_0xb77a64 && (historyStack.length > 0 || currentDealerCards.length > 0 || dealerHistoryRounds.length > 0)) {
+_0xc450d4(_0xaf773c(0xb6));
+_0xb77a64 = false;
+}
+_0x5e55f7.publish(_0x65cc5d, JSON.stringify({ type: _0xaf773c(0x12b), senderId: _0xb44f6e }));
+}
+});
+});
+_0x5e55f7.on(_0xaf773c(0xf3), () => {
+_0xe9d56f.innerText = _0xaf773c(0x78);
+});
+_0x5e55f7.on(_0xaf773c(0xbb), () => {
+_0xe9d56f.innerText = _0xaf773c(0x1e);
+});
+_0x5e55f7.on(_0xaf773c(0x106), (t, message) => {
+try {
+let data = JSON.parse(message.toString());
+if (!data) return;
+if (data.senderId === _0xb44f6e) return;
+if (data.type === _0xaf773c(0x12b)) {
+if (historyStack.length > 0 || currentDealerCards.length > 0 || dealerHistoryRounds.length > 0) {
+_0xc450d4(_0xaf773c(0xb6));
+}
+} else if (data.type === _0xaf773c(0x1f)) {
+if (data.timestamp && data.timestamp < _0xd66dfd) return;
+if (data.timestamp) _0xd66dfd = data.timestamp;
+let _0x619fda = (data.state && Array.isArray(data.state.historyStack)) ? data.state.historyStack : [];
+if (_0x619fda.length === 0 && historyStack.length > 0) {
+_0xc90a9f();
+}
+_0xbe46e1 = true;
+historyStack = _0x619fda;
+currentDealerCards = data.state.currentDealerCards || [];
+dealerHistoryRounds = data.state.dealerHistoryRounds || [];
+if (data.state.config) {
+config.bankroll = data.state.config.bankroll || 0;
+config.rebate = (data.state.config.rebate !== undefined) ? data.state.config.rebate : 0;
+config.baseEV = (data.state.config.baseEV !== undefined) ? data.state.config.baseEV : -0.53;
+let _0xa3e8e0 = data.state.config.tableRoomId || _0xaf773c(0xed);
+config.tableRoomId = _0x1b8e90.includes(_0xa3e8e0) ? _0xa3e8e0 : _0xaf773c(0xed);
+config.platform = data.state.config.platform || _0xaf773c(0x5e);
+let _0xad4615 = document.getElementById(_0xaf773c(0x9f));
+if (_0xad4615 && document.activeElement !== _0xad4615) _0xad4615.value = config.bankroll ? config.bankroll : _0xaf773c(0xb6);
+let _0xb66c06 = document.getElementById(_0xaf773c(0x131));
+if (_0xb66c06 && document.activeElement !== _0xb66c06) _0xb66c06.value = config.rebate ? config.rebate : _0xaf773c(0xb6);
+let _0x473193 = document.getElementById(_0xaf773c(0xad));
+if (_0x473193 && document.activeElement !== _0x473193) _0x473193.value = config.baseEV;
+let _0xa5104c = document.getElementById(_0xaf773c(0x9e));
+if (_0xa5104c && document.activeElement !== _0xa5104c) _0xa5104c.value = config.tableRoomId;
+_0x93f614(config.platform);
+}
+_0x1251f2();
+_0x2b34a8(false, true);
+if (data.auditAction) {
+let _0x9e2565 = data.actor || _0xaf773c(0x59);
+_0x50e76b(`${_0x9e2565}${_0xaf773c(0x12e)}${data.auditAction}`);
+_0xeefb2c(`${_0xaf773c(0x9b)}${_0x9e2565}${_0xaf773c(0xdb)}`);
+if (historyStack.length === 0 && _0x31b982) {
+_0x260269(`${_0xaf773c(0x11b)}${_0x9e2565}${_0xaf773c(0xe)}`, _0xaf773c(0xb6));
+}
+} else {
+_0xeefb2c(_0xaf773c(0x13f));
+}
+let _0x11b7b6 = {
+historyStack: historyStack,
+currentDealerCards: currentDealerCards,
+dealerHistoryRounds: dealerHistoryRounds,
+bankroll: config.bankroll,
+rebate: config.rebate,
+baseEV: config.baseEV,
+tableRoomId: config.tableRoomId,
+platform: config.platform,
+activeRoomCode: activeRoomCode,
+isRoomHost: isRoomHost
+};
+_0xd4e08e(_0x38398f, JSON.stringify(_0x11b7b6));
+_0xbe46e1 = false;
+}
+} catch(_0xf056f0) {}
+});
+_0x5e55f7.on(_0xaf773c(0x69), () => { _0xe9d56f.innerText = _0xaf773c(0x3f); });
+}
+function _0xa9359b() {
+_0xd96497();
+let _0xdc3ad5 = Math.floor((0x513-0x12b) + Math.random() * (0x25c4-0x29c)).toString();
+activeRoomCode = _0xdc3ad5;
+isRoomHost = true;
+document.getElementById(_0xaf773c(0x121)).value = _0xdc3ad5;
+_0x8163aa();
+_0x167fd2(_0xdc3ad5, true);
+}
+function _0x399655() {
+_0xd96497();
+let _0x8cab3d = document.getElementById(_0xaf773c(0x121)).value.trim();
+if (!_0x8cab3d || _0x8cab3d.length !== 4) { alert(_0xaf773c(0xa3)); return; }
+activeRoomCode = _0x8cab3d;
+isRoomHost = false;
+_0xd66dfd = 0;
+_0x8163aa();
+_0x167fd2(_0x8cab3d, false);
+}
+function _0xbd944f() {
+_0xd96497();
+if (!activeRoomCode) {
+alert(_0xaf773c(0x38));
+return;
+}
+let _0xe9d56f = document.getElementById(_0xaf773c(0x94));
+_0xe9d56f.innerText = _0xaf773c(0x20);
+_0xd66dfd = 0;
+if (_0x5e55f7 && _0x5e55f7.connected && _0x65cc5d) {
+_0x5e55f7.unsubscribe(_0x65cc5d, () => {
+_0x5e55f7.subscribe(_0x65cc5d, { qos: 1 }, () => {
+_0x5e55f7.publish(_0x65cc5d, JSON.stringify({ type: _0xaf773c(0x12b), senderId: _0xb44f6e }));
+_0xeefb2c(_0xaf773c(0x7));
+});
+});
+} else {
+_0x167fd2(activeRoomCode, false);
+}
+}
+function _0xc450d4(auditAction = _0xaf773c(0xb6)) {
+if (_0x5e55f7 && _0x5e55f7.connected && _0x65cc5d && !_0xbe46e1) {
+let _0xae6f51 = Date.now();
+_0xd66dfd = _0xae6f51;
+let _0xb02bff = auditAction || _0x33ba95 || _0xaf773c(0xb6);
+_0x33ba95 = _0xaf773c(0xb6);
+_0x5e55f7.publish(_0x65cc5d, JSON.stringify({
+type: _0xaf773c(0x1f),
+senderId: _0xb44f6e,
+actor: _0x86fb66(),
+auditAction: _0xb02bff,
+timestamp: _0xae6f51,
+state: {
+historyStack: historyStack,
+currentDealerCards: currentDealerCards,
+dealerHistoryRounds: dealerHistoryRounds,
+config: config
+}
+}), { qos: 1, retain: true });
+_0xeefb2c(_0xaf773c(0x101));
+}
+}
+function _0x494f63(_0xabd7f3) {
+let _0x896319 = [];
+let _0xf760d7 = 0;
+let _0x6c31ab = _0x751011();
+while (_0x896319.length < (0xad-0xa1)) {
+let _0x50a317 = (0x811ca1ad-0x3e8);
+let _0x7233ea = `${_0x6c31ab}${_0xaf773c(0x15a)}${_0x15fdf1}${_0xaf773c(0x1c)}${_0xabd7f3}${_0xaf773c(0xc7)}${_0xf760d7}`;
+for (let _0xdaf70a = 0; _0xdaf70a < _0x7233ea.length; _0xdaf70a++) {
+_0x50a317 ^= _0x7233ea.charCodeAt(_0xdaf70a);
+_0x50a317 = Math.imul(_0x50a317, (0x10003d5-0x242));
+}
+let _0x68e62f = String(Math.abs(_0x50a317) % (0xdbe86-0x2e6) + (0x18787-0xe7));
+if (!_0x896319.includes(_0x68e62f)) {
+_0x896319.push(_0x68e62f);
+}
+_0xf760d7++;
+}
+return _0x896319;
+}
+function _0x141f09() {
+_0xd4e08e(_0xaf773c(0xc5), JSON.stringify({
+buildId: _0x15fdf1,
+batchIndex: _0x38a64a,
+revokedCodes: _0xc88156,
+claimedCodes: claimedCodes,
+nicknames: _0xcbacb7,
+ts: _0x80cc76
+}));
+}
+function _0x1d9571() {
+let _0x66e2b7 = false;
+try {
+let _0x73908e = _0x5e6980(_0xaf773c(0x127));
+if (_0x73908e !== _0x15fdf1) {
+_0x66e2b7 = true;
+_0xd4e08e(_0xaf773c(0x127), _0x15fdf1);
+}
+let _0xab6697 = _0x5e6980(_0xaf773c(0xc5));
+if (_0xab6697) {
+let _0x1aa21c = JSON.parse(_0xab6697);
+if (typeof _0x1aa21c.batchIndex === _0xaf773c(0x5c) && _0x1aa21c.batchIndex >= 1) {
+_0x38a64a = _0x1aa21c.batchIndex;
+}
+if (!_0x66e2b7 && _0x1aa21c.buildId === _0x15fdf1) {
+if (Array.isArray(_0x1aa21c.revokedCodes)) {
+_0xc88156 = _0x1aa21c.revokedCodes;
+}
+if (_0x1aa21c.claimedCodes && typeof _0x1aa21c.claimedCodes === _0xaf773c(0x157)) {
+claimedCodes = _0x1aa21c.claimedCodes;
+}
+if (_0x1aa21c.nicknames && typeof _0x1aa21c.nicknames === _0xaf773c(0x157)) {
+_0xcbacb7 = _0x1aa21c.nicknames;
+}
+if (typeof _0x1aa21c.ts === _0xaf773c(0x5c)) {
+_0x80cc76 = _0x1aa21c.ts;
+}
+}
+}
+} catch (_0xf056f0) {}
+if (_0x66e2b7) {
+_0x38a64a = Math.max(2, _0x38a64a + 1);
+_0xc88156 = [];
+claimedCodes = {};
+_0xcbacb7 = {};
+_0x80cc76 = Date.now();
+_0x141f09();
+}
+activeTempCodes = _0x494f63(_0x38a64a);
+}
+function _0x7f4ccd(isMasterOverride = false) {
+if (_0x829356 && _0x829356.connected) {
+_0x829356.publish(_0x7cc6be, JSON.stringify({
+type: _0xaf773c(0xf5),
+senderId: _0xb44f6e,
+buildId: _0x15fdf1,
+isMasterOverride: !!isMasterOverride,
+batchIndex: _0x38a64a,
+revokedCodes: _0xc88156,
+claimedCodes: claimedCodes,
+nicknames: _0xcbacb7,
+ts: _0x80cc76
+}), { qos: 1, retain: true });
+if (_0xb434d6 === _0xaf773c(0x146) && isMasterOverride) {
+_0xbc0504.forEach(legacyTopic => {
+_0x829356.publish(legacyTopic, JSON.stringify({
+type: _0xaf773c(0xf5),
+senderId: _0xb44f6e,
+buildId: _0x15fdf1,
+isMasterOverride: true,
+batchIndex: (0xf4363-0x124),
+revokedCodes: [],
+claimedCodes: {},
+ts: Date.now()
+}), { qos: 1, retain: true });
+});
+}
+}
+}
+function _0x5b8d4b() {
+if (_0x829356 || typeof mqtt === _0xaf773c(0x2d)) return;
+_0x829356 = mqtt.connect(_0xaf773c(0x5b), {
+clientId: _0xaf773c(0x112) + _0xb44f6e,
+keepalive: (0x97-0x83),
+reconnectPeriod: (0xabc-0x2ec),
+clean: true
+});
+_0x829356.on(_0xaf773c(0x50), () => {
+let _0xc4a0b2 = [_0x7cc6be, _0x5ba71a, ...LEGACY_RADAR_TOPICS, _0x5d812a()];
+_0x829356.subscribe(_0xc4a0b2, { qos: 1 }, () => {
+if (_0xb434d6 === _0xaf773c(0x146) && _0x80cc76 > 0) {
+_0x7f4ccd(true);
+}
+if (_0xb434d6 === _0xaf773c(0x19) && _0xf7fb3f) {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x108), code: _0xf7fb3f, clientId: _0xb44f6e, buildId: _0x15fdf1 }), { qos: 1 });
+}
+});
+});
+_0x829356.on(_0xaf773c(0x106), (t, _0xc72833) => {
+try {
+let _0xd4abf0 = JSON.parse(_0xc72833.toString());
+if (!_0xd4abf0) return;
+if (_0xb434d6 === _0xaf773c(0x146) && (LEGACY_RADAR_TOPICS.includes(t) || t === _0x5d812a()) && _0xd4abf0.type === _0xaf773c(0x108) && _0xd4abf0.code) {
+_0x829356.publish(t, JSON.stringify({ type: _0xaf773c(0x102), target: _0xd4abf0.code, targetClientId: _0xd4abf0.clientId || _0xaf773c(0xb6) }), { qos: 1 });
+return;
+}
+if (t === _0x7cc6be && _0xd4abf0.type === _0xaf773c(0xf5)) {
+if (_0xd4abf0.buildId && _0xd4abf0.buildId !== _0x15fdf1) {
+let _0xdd392a = String(_0x15fdf1);
+let _0x81fb79 = String(_0xd4abf0.buildId);
+if (_0x81fb79 > _0xdd392a && _0xd4abf0.senderId !== _0xb44f6e) {
+let _0xae6f51 = Date.now();
+let _0x2dabe1 = 0;
+try { _0x2dabe1 = parseInt(sessionStorage.getItem(_0xaf773c(0x15e)) || _0xaf773c(0x161), (0x4a-0x40)) || 0; } catch (_0xf056f0) {}
+if (_0xae6f51 - _0x2dabe1 > (0x28b9-0x1a9)) {
+try { sessionStorage.setItem(_0xaf773c(0x15e), String(_0xae6f51)); } catch (_0xf056f0) {}
+_0xd4e08e(_0xaf773c(0x127), _0x81fb79);
+if (_0xb434d6 !== null) {
+alert(_0xaf773c(0x28));
+}
+location.reload();
+}
+}
+return;
+}
+_0xcc60fc = true;
+if (typeof _0xd4abf0.batchIndex === _0xaf773c(0x5c) && _0xd4abf0.batchIndex >= 1) {
+let _0xaa1b7d = _0xd4abf0.ts || 0;
+let _0xde561f = Array.isArray(_0xd4abf0.revokedCodes) ? _0xd4abf0.revokedCodes : [];
+let _0x855719 = (_0xd4abf0.claimedCodes && typeof _0xd4abf0.claimedCodes === _0xaf773c(0x157)) ? _0xd4abf0.claimedCodes : {};
+let _0x9f33c2 = (_0xd4abf0.nicknames && typeof _0xd4abf0.nicknames === _0xaf773c(0x157)) ? _0xd4abf0.nicknames : {};
+if (_0xd4abf0.batchIndex > _0x38a64a) {
+_0x38a64a = _0xd4abf0.batchIndex;
+_0xc88156 = _0xde561f;
+claimedCodes = _0x855719;
+_0xcbacb7 = _0x9f33c2;
+_0x80cc76 = _0xaa1b7d;
+activeTempCodes = _0x494f63(_0x38a64a);
+_0x141f09();
+if (_0xb434d6 === _0xaf773c(0x146)) {
+_0x8b8859 = {};
+_0xfe5918();
+_0xca8f55();
+} else if (_0xb434d6 === _0xaf773c(0x19) && _0xf7fb3f) {
+alert(_0xaf773c(0x54));
+location.reload();
+return;
+}
+} else if (_0xd4abf0.batchIndex === _0x38a64a) {
+if (_0xd4abf0.isMasterOverride && _0xaa1b7d >= _0x80cc76) {
+_0xc88156 = _0xde561f;
+claimedCodes = _0x855719;
+_0xcbacb7 = _0x9f33c2;
+_0x80cc76 = _0xaa1b7d;
+} else {
+_0xde561f.forEach(_0x906aab => {
+if (!_0xc88156.includes(_0x906aab)) _0xc88156.push(_0x906aab);
+});
+for (let _0x906aab in _0x855719) {
+let _0x1956a4 = _0x855719[_0x906aab];
+if (!_0x1956a4 || !_0x1956a4.clientId) continue;
+let _0x19984e = claimedCodes[_0x906aab];
+if (!_0x19984e) {
+claimedCodes[_0x906aab] = _0x1956a4;
+} else {
+let _0x914297 = _0x19984e.ts || 0;
+let _0xc13a68 = _0x1956a4.ts || 0;
+if (_0xc13a68 < _0x914297 || (_0xc13a68 === _0x914297 && _0x1956a4.clientId < _0x19984e.clientId)) {
+claimedCodes[_0x906aab] = _0x1956a4;
+}
+}
+}
+if (_0xaa1b7d >= _0x80cc76) {
+_0xcbacb7 = _0x9f33c2;
+_0x80cc76 = _0xaa1b7d;
+}
+}
+activeTempCodes = _0x494f63(_0x38a64a);
+_0x141f09();
+if (_0xb434d6 === _0xaf773c(0x146)) {
+_0xfe5918();
+_0xca8f55();
+} else if (_0xb434d6 === _0xaf773c(0x19) && _0xf7fb3f) {
+let _0xaa1dfa = claimedCodes[_0xf7fb3f];
+if (!activeTempCodes.includes(_0xf7fb3f) || _0xc88156.includes(_0xf7fb3f)) {
+alert(_0xaf773c(0x15c));
+location.reload();
+return;
+}
+if (_0xaa1dfa && _0xaa1dfa.clientId && _0xaa1dfa.clientId !== _0xb44f6e) {
+alert(_0xaf773c(0xb4));
+location.reload();
+return;
+}
+}
+}
+}
+if (_0x84b28e) {
+let _0xfb270e = _0x84b28e;
+_0x84b28e = null;
+_0xfb270e();
+}
+}
+if (t === _0x5ba71a) {
+if (_0xb434d6 === _0xaf773c(0x146) && _0xd4abf0.type === _0xaf773c(0x108)) {
+let _0xaa1dfa = claimedCodes[_0xd4abf0.code];
+let _0x54eb2f = _0xaa1dfa && _0xaa1dfa.clientId && _0xd4abf0.clientId && _0xaa1dfa.clientId !== _0xd4abf0.clientId;
+let _0x7cbd1d = _0xd4abf0.buildId && _0xd4abf0.buildId !== _0x15fdf1;
+if (_0xc88156.includes(_0xd4abf0.code) || !activeTempCodes.includes(_0xd4abf0.code) || _0x54eb2f || _0x7cbd1d) {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x102), target: _0xd4abf0.code, targetClientId: _0xd4abf0.clientId || _0xaf773c(0xb6) }), { qos: 1 });
+} else {
+if (!claimedCodes[_0xd4abf0.code]) {
+claimedCodes[_0xd4abf0.code] = { clientId: _0xd4abf0.clientId || (_0xaf773c(0x15d) + _0xd4abf0.code), ts: Date.now() };
+_0x80cc76 = Date.now();
+_0x141f09();
+_0x7f4ccd(false);
+}
+let _0x53610e = _0x8b8859[_0xd4abf0.code] ? _0x8b8859[_0xd4abf0.code].status : _0xaf773c(0xb6);
+_0x8b8859[_0xd4abf0.code] = { ts: Date.now(), status: _0xaf773c(0x84) };
+_0xca8f55();
+if (_0x53610e !== _0xaf773c(0x84)) _0xfe5918();
+}
+}
+if (_0xb434d6 === _0xaf773c(0x19) && _0xd4abf0.type === _0xaf773c(0x102) && _0xd4abf0.target === _0xf7fb3f) {
+if (!_0xd4abf0.targetClientId || _0xd4abf0.targetClientId === _0xb44f6e) {
+alert(_0xaf773c(0x71));
+location.reload();
+}
+}
+}
+} catch (_0xf056f0) {}
+});
+}
+setInterval(() => {
+if (_0xb434d6 === _0xaf773c(0x19) && _0x829356 && _0x829356.connected && _0xf7fb3f) {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x108), code: _0xf7fb3f, clientId: _0xb44f6e, buildId: _0x15fdf1 }), { qos: 1 });
+}
+if (_0xb434d6 === _0xaf773c(0x146)) {
+let now = Date.now(), _0xa1d644 = false;
+for (let _0x7dce9d in _0x8b8859) {
+if (_0x8b8859[_0x7dce9d].status === _0xaf773c(0x84) && now - _0x8b8859[_0x7dce9d].ts > (0x1a80-0x310)) {
+_0x8b8859[_0x7dce9d].status = _0xaf773c(0xbb);
+_0xa1d644 = true;
+}
+}
+if (_0xa1d644) {
+_0xca8f55();
+_0xfe5918();
+}
+}
+}, (0xd99-0x1e1));
+function _0xbaacf5(_0x68e62f) {
+let _0x4da561 = activeTempCodes.indexOf(_0x68e62f);
+let _0x47da35 = _0x4da561 !== -1 ? `${_0xaf773c(0x118)}${_0x4da561 + 1}` : _0xaf773c(0xb6);
+let _0xa0b89c = (_0xcbacb7[_0x68e62f] || _0xaf773c(0xb6)).trim();
+if (_0xa0b89c) {
+return `${_0x47da35 ? _0x47da35 + _0xaf773c(0x12e) : _0xaf773c(0xb6)}${_0xa0b89c}${_0xaf773c(0x2e)}${_0x68e62f}${_0xaf773c(0x6f)}`;
+}
+return `${_0x47da35 ? _0x47da35 + _0xaf773c(0x12e) : _0xaf773c(0xb6)}${_0xaf773c(0xa)}${_0x68e62f}${_0xaf773c(0x6f)}`;
+}
+function _0xca8f55() {
+let _0x8def58 = document.getElementById(_0xaf773c(0x87));
+if (!_0x8def58) return;
+let keys = Object.keys(_0x8b8859);
+if (keys.length === 0) {
+_0x8def58.innerHTML = `${_0xaf773c(0x129)}`;
+return;
+}
+keys.sort((a, b) => {
+let _0xe0caf8 = activeTempCodes.indexOf(a);
+let _0xb2b360 = activeTempCodes.indexOf(b);
+if (_0xe0caf8 === -1) _0xe0caf8 = (0x7d1-0x3ea);
+if (_0xb2b360 === -1) _0xb2b360 = (0x628-0x241);
+return _0xe0caf8 - _0xb2b360;
+});
+_0x8def58.innerHTML = keys.map(_0x7dce9d => {
+let _0xe1e3a2 = _0x8b8859[_0x7dce9d].status === _0xaf773c(0x84);
+let _0x4da561 = activeTempCodes.indexOf(_0x7dce9d);
+let _0x4ba787 = _0x4da561 !== -1 ? `${_0xaf773c(0x118)}${_0x4da561 + 1}` : _0xaf773c(0xb6);
+let _0xa0b89c = (_0xcbacb7[_0x7dce9d] || _0xaf773c(0xb6)).trim();
+let _0x406ba0 = _0xa0b89c ? `${_0x4ba787}${_0xaf773c(0x12e)}${_0xa0b89c}` : `${_0x4ba787 || _0xaf773c(0xe5)}`;
+return `${_0xaf773c(0x13)}${_0xe1e3a2 ? _0xaf773c(0x42) : _0xaf773c(0x13c)}${_0xaf773c(0x5a)}${_0x406ba0}${_0xaf773c(0x2e)}${_0x7dce9d}${_0xaf773c(0x7a)}${_0xe1e3a2 ? _0xaf773c(0xdd) : _0xaf773c(0x151)}${_0xaf773c(0x12e)}${_0x406ba0}${_0xaf773c(0x154)}${_0x7dce9d}${_0xaf773c(0x77)}${_0xe1e3a2 ? _0xaf773c(0x103) : _0xaf773c(0x111)}${_0xaf773c(0xde)}${_0x7dce9d}${_0xaf773c(0x124)}`;
+}).join(_0xaf773c(0xb6));
+}
+function _0x8a64bf(code) {
+_0xd96497();
+let label = _0xbaacf5(code);
+if (!confirm(`${_0xaf773c(0x91)}${label}${_0xaf773c(0x41)}`)) return;
+if (!_0xc88156.includes(code)) _0xc88156.push(code);
+_0x80cc76 = Date.now();
+_0x141f09();
+_0x7f4ccd(true);
+if (_0x829356 && _0x829356.connected) {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x102), target: code }), { qos: 1 });
+}
+delete _0x8b8859[code];
+_0xfe5918();
+_0xca8f55();
+}
+function _0xfe24dd(_0x68e62f, val, _0x3ce4bd = false) {
+let _0xd96d79 = String(val || _0xaf773c(0xb6)).slice(0, (0x391-0x385));
+if (_0xd96d79.trim()) {
+_0xcbacb7[_0x68e62f] = _0xd96d79;
+} else {
+delete _0xcbacb7[_0x68e62f];
+}
+_0x80cc76 = Date.now();
+_0x141f09();
+_0xca8f55();
+if (_0x5ed40f) clearTimeout(_0x5ed40f);
+if (_0x3ce4bd) {
+_0x5ed40f = setTimeout(() => {
+_0x7f4ccd(true);
+}, (0x226-0x64));
+} else {
+_0x7f4ccd(true);
+}
+}
+function _0x328f7d(_0x7233ea) {
+return String(_0x7233ea || _0xaf773c(0xb6))
+.replace(/&/g, _0xaf773c(0x72))
+.replace(/"/g, _0xaf773c(0xaf))
+.replace(/</g, _0xaf773c(0x155))
+.replace(/>/g, _0xaf773c(0x10b));
+}
+function _0xfe5918() {
+if (_0xb434d6 !== _0xaf773c(0x146)) return;
+activeTempCodes = _0x494f63(_0x38a64a);
+let _0x1a628f = document.getElementById(_0xaf773c(0x163));
+if (_0x1a628f) {
+_0x1a628f.innerText = _0xaf773c(0xe8);
+}
+let _0x2f78ea = document.getElementById(_0xaf773c(0x7b));
+if (!_0x2f78ea) return;
+let _0x2414f6 = document.activeElement;
+if (_0x2414f6 && _0x2414f6.classList && _0x2414f6.classList.contains(_0xaf773c(0xe0))) {
+activeTempCodes.forEach(_0x68e62f => {
+let _0x76208a = _0x2f78ea.querySelector(`${_0xaf773c(0x7c)}${_0x68e62f}${_0xaf773c(0x160)}`);
+if (!_0x76208a) return;
+let _0x30bf32 = _0xc88156.includes(_0x68e62f) || !!claimedCodes[_0x68e62f];
+let _0x5d955a = _0x8b8859[_0x68e62f] && _0x8b8859[_0x68e62f].status === _0xaf773c(0x84);
+_0x76208a.className = _0xaf773c(0xd3) + (_0x30bf32 ? _0xaf773c(0xd7) : (_0x5d955a ? _0xaf773c(0x7f) : _0xaf773c(0xb6)));
+let _0x4e4a88 = _0x76208a.querySelector(_0xaf773c(0x113));
+if (_0x4e4a88) _0x4e4a88.innerText = _0x30bf32 ? _0xaf773c(0x8c) : (_0x5d955a ? _0xaf773c(0x8b) : _0xaf773c(0x74));
+});
+return;
+}
+_0x2f78ea.innerHTML = activeTempCodes.map((_0x68e62f, _0x4da561) => {
+let _0x30bf32 = _0xc88156.includes(_0x68e62f) || !!claimedCodes[_0x68e62f];
+let _0x5d955a = _0x8b8859[_0x68e62f] && _0x8b8859[_0x68e62f].status === _0xaf773c(0x84);
+let _0xcf7397 = _0x30bf32 ? _0xaf773c(0xd7) : (_0x5d955a ? _0xaf773c(0x7f) : _0xaf773c(0xb6));
+let _0x999b72 = _0x30bf32 ? _0xaf773c(0x8c) : (_0x5d955a ? _0xaf773c(0x8b) : _0xaf773c(0x74));
+let _0xee4b59 = _0x328f7d(_0xcbacb7[_0x68e62f] || _0xaf773c(0xb6));
+return `${_0xaf773c(0x96)}${_0xcf7397}${_0xaf773c(0x5d)}${_0x68e62f}${_0xaf773c(0x51)}${_0x68e62f}${_0xaf773c(0x45)}${_0x4da561 + 1}${_0xaf773c(0x6c)}${_0x4da561 + 1}${_0xaf773c(0x21)}${_0x68e62f}${_0xaf773c(0x158)}${_0x68e62f}${_0xaf773c(0x43)}${_0x999b72}${_0xaf773c(0xbe)}${_0xee4b59}${_0xaf773c(0x90)}${_0x68e62f}${_0xaf773c(0x82)}${_0x68e62f}${_0xaf773c(0x143)}`;
+}).join(_0xaf773c(0xb6));
+}
+function _0x45c62f() {
+_0xd96497();
+if (!confirm(_0xaf773c(0xa7))) return;
+let _0x82a895 = [...activeTempCodes];
+_0x38a64a += 1;
+_0xc88156 = [];
+claimedCodes = {};
+_0xcbacb7 = {};
+_0x80cc76 = Date.now();
+activeTempCodes = _0x494f63(_0x38a64a);
+_0x141f09();
+_0x7f4ccd(true);
+if (_0x829356 && _0x829356.connected) {
+_0x82a895.forEach(_0x906aab => {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x102), target: _0x906aab }), { qos: 1 });
+});
+}
+_0x8b8859 = {};
+_0xfe5918();
+_0xca8f55();
+}
+function _0xf3aeb3(_0x68e62f, _0x545678) {
+_0xd96497();
+if (navigator.clipboard && navigator.clipboard.writeText) {
+navigator.clipboard.writeText(_0x68e62f).catch(() => {});
+}
+let _0xce30f4 = document.getElementById(_0xaf773c(0x3e));
+let _0xa0b89c = (_0xcbacb7[_0x68e62f] || _0xaf773c(0xb6)).trim();
+if (_0xce30f4) {
+_0xce30f4.innerText = _0xa0b89c ? `${_0xaf773c(0xfe)}${_0x545678}${_0xaf773c(0x12e)}${_0xa0b89c}${_0xaf773c(0xc9)}${_0x68e62f}${_0xaf773c(0xea)}` : `${_0xaf773c(0xfe)}${_0x545678}${_0xaf773c(0xc9)}${_0x68e62f}${_0xaf773c(0xea)}`;
+_0xce30f4.style.color = _0xaf773c(0x42);
+setTimeout(() => {
+_0xce30f4.innerText = _0xaf773c(0xd0);
+_0xce30f4.style.color = _0xaf773c(0x13c);
+}, (0xbf0-0x22c));
+}
+}
+function _0x9e51b1(_0x68e62f) {
+_0xd96497();
+let _0xd58747 = _0xc88156.includes(_0x68e62f) || !!claimedCodes[_0x68e62f];
+if (!_0xd58747) {
+_0xc88156.push(_0x68e62f);
+if (_0x829356 && _0x829356.connected) {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x102), target: _0x68e62f }), { qos: 1 });
+}
+delete _0x8b8859[_0x68e62f];
+} else {
+let _0x86f5af = _0xc88156.indexOf(_0x68e62f);
+if (_0x86f5af !== -1) _0xc88156.splice(_0x86f5af, 1);
+delete claimedCodes[_0x68e62f];
+if (_0x829356 && _0x829356.connected) {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x102), target: _0x68e62f }), { qos: 1 });
+}
+delete _0x8b8859[_0x68e62f];
+}
+_0x80cc76 = Date.now();
+_0x141f09();
+_0x7f4ccd(true);
+_0xfe5918();
+_0xca8f55();
+}
+function _0x267dd6() {
+let _0xa088f2 = document.getElementById(_0xaf773c(0xee));
+let _0x53e03d = document.getElementById(_0xaf773c(0x142));
+if (_0xb434d6 === _0xaf773c(0x146)) {
+if (_0xa088f2) _0xa088f2.style.display = _0xaf773c(0x130);
+_0xfe5918();
+_0xca8f55();
+} else {
+if (_0xa088f2) _0xa088f2.style.display = _0xaf773c(0x13e);
+if (_0x53e03d) _0x53e03d.classList.remove(_0xaf773c(0xf9));
+}
+}
+function _0x1445af() {
+let _0x94a288 = document.getElementById(_0xaf773c(0xf));
+let _0x15dbb5 = document.getElementById(_0xaf773c(0xb8));
+let _0xa79ba5 = document.getElementById(_0xaf773c(0x13a));
+let _0x7618ad = _0x94a288.value.trim();
+if (!_0x7618ad) {
+_0xa79ba5.innerText = _0xaf773c(0xe7);
+_0x94a288.focus();
+return;
+}
+if (_0xe47a9a(_0x7618ad)) {
+_0xb434d6 = _0xaf773c(0x146);
+_0xf7fb3f = _0x7618ad;
+_0xa79ba5.innerText = _0xaf773c(0xb6);
+activeTempCodes = _0x494f63(_0x38a64a);
+if (_0x80cc76 === 0) {
+_0x80cc76 = Date.now();
+_0x141f09();
+}
+_0x7f4ccd(true);
+document.getElementById(_0xaf773c(0xfb)).style.display = _0xaf773c(0x13e);
+document.getElementById(_0xaf773c(0x46)).style.display = _0xaf773c(0x63);
+_0x267dd6();
+_0x3fb277();
+return;
+}
+_0xa79ba5.innerText = _0xaf773c(0xb6);
+_0x15dbb5.disabled = true;
+_0x15dbb5.innerText = _0xaf773c(0x11c);
+let _0x9db4a1 = () => {
+_0x15dbb5.disabled = false;
+_0x15dbb5.innerText = _0xaf773c(0xcc);
+activeTempCodes = _0x494f63(_0x38a64a);
+if (activeTempCodes.includes(_0x7618ad)) {
+if (_0xc88156.includes(_0x7618ad) || !!claimedCodes[_0x7618ad]) {
+_0xa79ba5.innerText = _0xaf773c(0xae);
+_0x94a288.value = _0xaf773c(0xb6);
+_0x94a288.focus();
+return;
+}
+let _0x47c6f9 = Date.now();
+claimedCodes[_0x7618ad] = { clientId: _0xb44f6e, ts: _0x47c6f9 };
+if (_0x47c6f9 > _0x80cc76) _0x80cc76 = _0x47c6f9;
+_0x141f09();
+_0x7f4ccd(false);
+_0xb434d6 = _0xaf773c(0x19);
+_0xf7fb3f = _0x7618ad;
+if (_0x829356 && _0x829356.connected) {
+_0x829356.publish(_0x5ba71a, JSON.stringify({ type: _0xaf773c(0x108), code: _0xf7fb3f, clientId: _0xb44f6e, buildId: _0x15fdf1 }), { qos: 1 });
+}
+document.getElementById(_0xaf773c(0xfb)).style.display = _0xaf773c(0x13e);
+document.getElementById(_0xaf773c(0x46)).style.display = _0xaf773c(0x63);
+_0x267dd6();
+_0x3fb277();
+} else {
+_0xa79ba5.innerText = _0xaf773c(0xa9);
+_0x94a288.value = _0xaf773c(0xb6);
+_0x94a288.focus();
+}
+};
+if (_0xcc60fc) {
+_0x9db4a1();
+} else {
+let _0xc8ffd9 = setTimeout(() => {
+if (_0x84b28e) {
+_0x84b28e = null;
+_0x9db4a1();
+}
+}, (0x539-0x1b5));
+_0x84b28e = () => {
+clearTimeout(_0xc8ffd9);
+_0x9db4a1();
+};
+}
+}
+function _0xca0fcc() {
+let _0xa91ed4 = _0x5e6980(_0x38398f);
+if (_0xa91ed4) {
+try {
+let _0x11b7b6 = JSON.parse(_0xa91ed4);
+historyStack = _0x11b7b6.historyStack || [];
+currentDealerCards = _0x11b7b6.currentDealerCards || [];
+dealerHistoryRounds = _0x11b7b6.dealerHistoryRounds || [];
+config.bankroll = _0x11b7b6.bankroll || 0;
+config.rebate = (_0x11b7b6.rebate !== undefined) ? _0x11b7b6.rebate : 0;
+config.platform = _0x11b7b6.platform || _0xaf773c(0x5e);
+config.baseEV = (_0x11b7b6.baseEV !== undefined) ? _0x11b7b6.baseEV : (config.platform === _0xaf773c(0x5e) ? -0.53 : -0.68);
+config.tableRoomId = _0x1b8e90.includes(_0x11b7b6.tableRoomId) ? _0x11b7b6.tableRoomId : _0xaf773c(0xed);
+activeRoomCode = _0x11b7b6.activeRoomCode || _0xaf773c(0xb6);
+isRoomHost = !!_0x11b7b6.isRoomHost;
+let _0xad4615 = document.getElementById(_0xaf773c(0x9f));
+if(_0xad4615) _0xad4615.value = config.bankroll ? config.bankroll : _0xaf773c(0xb6);
+let _0xb66c06 = document.getElementById(_0xaf773c(0x131));
+if(_0xb66c06) _0xb66c06.value = config.rebate ? config.rebate : _0xaf773c(0xb6);
+let _0x473193 = document.getElementById(_0xaf773c(0xad));
+if(_0x473193) _0x473193.value = config.baseEV;
+let _0xa5104c = document.getElementById(_0xaf773c(0x9e));
+if(_0xa5104c) _0xa5104c.value = config.tableRoomId;
+if (activeRoomCode) {
+let _0x7c3eb1 = document.getElementById(_0xaf773c(0x121));
+if (_0x7c3eb1) _0x7c3eb1.value = activeRoomCode;
+_0x167fd2(activeRoomCode, false);
+}
+_0x93f614(config.platform);
+} catch(_0xf056f0) {}
+} else {
+document.getElementById(_0xaf773c(0x9f)).value = _0xaf773c(0xb6);
+document.getElementById(_0xaf773c(0x131)).value = _0xaf773c(0xb6);
+document.getElementById(_0xaf773c(0xad)).value = _0xaf773c(0x134);
+document.getElementById(_0xaf773c(0x9e)).value = _0xaf773c(0xed);
+config.bankroll = 0; config.rebate = 0; config.baseEV = -0.53; config.tableRoomId = _0xaf773c(0xed); config.platform = _0xaf773c(0x5e); historyStack = []; currentDealerCards = []; dealerHistoryRounds = [];
+_0x93f614(_0xaf773c(0x5e));
+}
+}
+function _0x8163aa(_0x916cc8 = false, auditAction = _0xaf773c(0xb6)) {
+if (auditAction) {
+_0x33ba95 = auditAction;
+}
+let _0x11b7b6 = {
+historyStack: historyStack,
+currentDealerCards: currentDealerCards,
+dealerHistoryRounds: dealerHistoryRounds,
+bankroll: config.bankroll,
+rebate: config.rebate,
+baseEV: config.baseEV,
+tableRoomId: config.tableRoomId,
+platform: config.platform,
+activeRoomCode: activeRoomCode,
+isRoomHost: isRoomHost
+};
+_0xd4e08e(_0x38398f, JSON.stringify(_0x11b7b6));
+if (_0x742c2e) clearTimeout(_0x742c2e);
+if (_0x916cc8) {
+_0xc450d4(auditAction);
+} else {
+_0x742c2e = setTimeout(() => {
+_0xc450d4(_0xaf773c(0xb6));
+}, (0x1bd-0x18b));
+}
+}
+function _0x93f614(plat) {
+config.platform = plat;
+let _0x7fdc53 = document.getElementById(_0xaf773c(0x119));
+let _0x1e8a1a = document.getElementById(_0xaf773c(0x67));
+if (plat === _0xaf773c(0x5e)) {
+if(_0x7fdc53) _0x7fdc53.className = _0xaf773c(0x1);
+if(_0x1e8a1a) _0x1e8a1a.className = _0xaf773c(0xbd);
+} else {
+if(_0x7fdc53) _0x7fdc53.className = _0xaf773c(0xbd);
+if(_0x1e8a1a) _0x1e8a1a.className = _0xaf773c(0x1);
+}
+}
+function _0x4a877f(plat, _0x7cd44f = true) {
+_0xd96497();
+let _0xa1d644 = (config.platform !== plat);
+_0x93f614(plat);
+if (_0x7cd44f) {
+config.baseEV = (plat === _0xaf773c(0x5e)) ? -0.53 : -0.68;
+let _0x473193 = document.getElementById(_0xaf773c(0xad));
+if(_0x473193) _0x473193.value = config.baseEV;
+}
+let _0xd93743 = _0xa1d644 ? `${_0xaf773c(0x149)}${plat}${_0xaf773c(0xb5)}` : _0xaf773c(0xb6);
+_0x8163aa(!!_0xd93743, _0xd93743);
+_0x2b34a8(false, true);
+}
+window.addEventListener(_0xaf773c(0x14a), () => {
+_0xc02382();
+_0xc52331();
+_0x1d9571();
+_0x5b8d4b();
+let _0x30a4d7 = document.getElementById(_0xaf773c(0xf));
+if (_0x30a4d7) _0x30a4d7.focus();
+});
+function _0x3fb277() {
+_0xcdef25();
+_0xca0fcc();
+_0x1251f2();
+_0x2b34a8(false, true);
+}
+function _0x331a39() {
+_0xd96497();
+let _0x51e09e = window.open(_0xaf773c(0xb6), _0xaf773c(0xdf));
+if (!_0x51e09e) { alert(_0xaf773c(0x11d)); return; }
+let _0x307c9e = config.decks * (0x3a8-0x374);
+let dealtCards = 0, runningCount = 0, aceCount = 0;
+for (let _0xbf2f68 of historyStack) {
+if (_0xbf2f68.isBurn) { dealtCards += _0xbf2f68.count; }
+else {
+dealtCards += 1;
+runningCount += _0xbf2f68.weight;
+if (_0xbf2f68.value === 1) aceCount += 1;
+}
+}
+let _0x583125 = Math.max(0, _0x307c9e - dealtCards);
+let _0x10f35c = Math.max(0.5, (_0x583125 / 52.0));
+let _0xb8b8d0 = (runningCount / _0x10f35c).toFixed(1);
+let remAces = Math.max(0, (config.decks * 4) - aceCount);
+let expectedAces = _0x583125 / 13.0;
+let _0x6df865 = config.platform || _0xaf773c(0x5e);
+let _0xa3086a = (config.tableRoomId || (activeRoomCode ? _0xaf773c(0x27) + activeRoomCode : _0xaf773c(0x4f))).replace(/[<>&"']/g, _0xaf773c(0xb6));
+let _0x192cfb = String.fromCharCode((0x15b-0x11f), (0x90-0x1d), (0x37f-0x31c), (0x1af-0x13d), (0x234-0x1cb), (0x353-0x2e3), (0x277-0x203), (0x283-0x245));
+let _0x9faf86 = String.fromCharCode((0x1c2-0x186), (0x8f-0x60), (0x17f-0x10c), (0x2f7-0x294), (0x309-0x297), (0x152-0xe9), (0x108-0x98), (0x332-0x2be), (0xfa-0xbc));
+let _0xb0703b = `<!DOCTYPE html>
+    <html lang="zh-TW">
+    <head>
+      <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>VIP 二十一點穩健型策略表 (${_0xa3086a})</title>
+      <style>
+        :root {
+          --bg-main: #14181d;
+          --bg-card: #1f2630;
+          --text-main: #ffffff;
+          --text-sub: #a0aec0;
+          --hit-color: #26a69a;      
+          --stand-color: #ef5350;    
+          --double-color: #ffa726;   
+          --split-color: #29b6f6;    
+          --surrender-color: #78909c;
+        }
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+          background-color: var(--bg-main);
+          color: var(--text-main);
+          margin: 0;
+          padding: 15px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+        }
+        .container { width: 100%; max-width: 1100px; }
+        .control-panel {
+          background: var(--bg-card);
+          padding: 8px 12px;
+          border-radius: 8px;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: flex-start;
+          align-items: center;
+          margin-bottom: 15px;
+          gap: 10px;
+          box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+          font-size: 0.82rem;
+        }
+        .tc-control { display: flex; align-items: center; gap: 6px; }
+        .tc-control label { font-size: 0.85rem; font-weight: bold; }
+        .tc-control input[type="number"] {
+          width: 65px; padding: 3px 6px; font-size: 0.95rem; font-weight: bold;
+          border-radius: 4px; border: 1px solid #4a5568; background: #0f172a; color: #38bdf8; text-align: center;
+          outline: none;
+        }
+        .insurance-alert { padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 0.8rem; background: #374151; color: #9ca3af; }
+        .insurance-alert.active { background: #f59e0b; color: #000; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.6; } 100% { opacity: 1; } }
+        .quality-badge { padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 0.78rem; background: #1e293b; color: #93c5fd; border: 1px solid #3b82f6; }
+        .quality-badge.q-early { background: #2b200a; color: #fde047; border-color: #e2b85c; }
+        .quality-badge.q-fake { background: #3b1214; color: #fca5a5; border-color: #ff6b6b; }
+        .quality-badge.q-gold { background: #0d2b22; color: #38d9a9; border-color: #38d9a9; }
+        .sync-badge { font-size: 0.72rem; color: #38d9a9; font-weight: bold; background: #0d2b22; padding: 3px 6px; border-radius: 4px; border: 1px solid #009647; }
+        .plat-badge { font-size: 0.72rem; color: #38bdf8; font-weight: bold; background: #0f2942; padding: 3px 6px; border-radius: 4px; border: 1px solid #0284c7; }
+        
+        .tables-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 900px) { .tables-grid { grid-template-columns: 1fr; } }
+        .table-section { background: var(--bg-card); padding: 15px; border-radius: 10px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        .table-title { font-size: 1.1rem; font-weight: bold; margin-bottom: 10px; color: #f39c12; border-bottom: 2px solid #334155; padding-bottom: 5px; }
+        table { width: 100%; border-collapse: collapse; text-align: center; font-size: 0.82rem; }
+        th, td { border: 1px solid #2d3748; padding: 5px 2px; font-weight: bold; }
+        th { background-color: #1a202c; color: #cbd5e1; }
+        .act-H { background-color: var(--hit-color); color: #fff; }
+        .act-S { background-color: var(--stand-color); color: #fff; }
+        .act-D { background-color: var(--double-color); color: #000; }
+        .act-P { background-color: var(--split-color); color: #000; }
+        .act-Rh { background-color: var(--surrender-color); color: #fff; }
+        .is-deviation { outline: 2px solid #ffffff; outline-offset: -2px; position: relative; }
+        .dev-hint { display: block; font-size: 0.58rem; line-height: 1.05; opacity: 0.95; }
+      </style>
+    </head>
+    <body>
+    <div class="container">
+      <div class="control-panel">
+        <div class="tc-control">
+          <label for="tcInput">當前真數 (TC):</label>
+          <input type="number" id="tcInput" value="${_0xb8b8d0}" step="0.1" readonly>
+        </div>
+        <div id="insuranceAlert" class="insurance-alert">保險策略：不安置 (TC &lt; +3)</div>
+        <div id="qualityBadge" class="quality-badge q-early">⏳ 早盤未穩</div>
+        <span id="platBadge" class="plat-badge">${_0x6df865 === _0xaf773c(0x5e) ? _0xaf773c(0x4b) : _0xaf773c(0x1b)}</span>
+        <span class="sync-badge">⚡ 穩健版連動中 (${_0xa3086a})</span>
+      </div>
+      <div class="tables-grid">
+        <div class="table-section">
+          <div class="table-title">硬點 (Hard Totals)</div>
+          <table id="hardTable"></table>
+        </div>
+        <div>
+          <div class="table-section" style="margin-bottom: 20px;">
+            <div class="table-title">軟點 (Soft Totals)</div>
+            <table id="softTable"></table>
+          </div>
+          <div class="table-section">
+            <div class="table-title">分牌 (Pair Splits)</div>
+            <table id="pairTable"></table>
+          </div>
+        </div>
+      </div>
+    </div>` + _0x192cfb + `
+      let currentPlatform = "${_0x6df865}";
+      let curDealtCards = ${dealtCards};
+      let curRemAces = ${remAces};
+      let curExpectedAces = ${expectedAces.toFixed(2)};
+      let strategyChannel = null;
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          strategyChannel = new BroadcastChannel("${_0xeae85d}");
+        }
+      } catch (e) {}
+      if (strategyChannel) strategyChannel.onmessage = (event) => {
+        if (event.data && event.data.type === "TC_UPDATE") {
+          document.getElementById('tcInput').value = parseFloat(event.data.tc).toFixed(1);
+          if (event.data.platform) {
+            currentPlatform = event.data.platform;
+            const pb = document.getElementById('platBadge');
+            if (pb) pb.innerText = currentPlatform === 'SA' ? 'SA 模式 (僅15/16對9可投)' : 'DB 模式 (無投降)';
+          }
+          if (typeof event.data.dealtCards === "number") curDealtCards = event.data.dealtCards;
+          if (typeof event.data.remAces === "number") curRemAces = event.data.remAces;
+          if (typeof event.data.expectedAces === "number") curExpectedAces = event.data.expectedAces;
+          updateTable();
+        }
+      };
+      const dealers = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'A'];
+      
+      const basicHard = {
+        '8':   ['H','H','H','H','H','H','H','H','H','H'],
+        '9':   ['H','D','D','D','D','H','H','H','H','H'],
+        '10':  ['D','D','D','D','D','D','D','D','H','H'],
+        '11':  ['D','D','D','D','D','D','D','D','D','H'],
+        '12':  ['H','H','S','S','S','H','H','H','H','H'],
+        '13':  ['S','S','S','S','S','H','H','H','H','H'],
+        '14':  ['S','S','S','S','S','H','H','H','H','H'],
+        '15':  ['S','S','S','S','S','H','H','H','H','H'],
+        '16':  ['S','S','S','S','S','H','H','Rh','H','H'],
+        '17+': ['S','S','S','S','S','S','S','S','S','S']
+      };
+      const basicSoft = {
+        'A2': ['H','H','H','D','D','H','H','H','H','H'],
+        'A3': ['H','H','H','D','D','H','H','H','H','H'],
+        'A4': ['H','H','D','D','D','H','H','H','H','H'],
+        'A5': ['H','H','D','D','D','H','H','H','H','H'],
+        'A6': ['H','D','D','D','D','H','H','H','H','H'],
+        'A7': ['S','D','D','D','D','S','S','H','H','H'],
+        'A8': ['S','S','S','S','S','S','S','S','S','S'],
+        'A9': ['S','S','S','S','S','S','S','S','S','S']
+      };
+      const basicPair = {
+        '2,2':  ['P','P','P','P','P','P','H','H','H','H'],
+        '3,3':  ['P','P','P','P','P','P','H','H','H','H'],
+        '4,4':  ['H','H','H','P','P','H','H','H','H','H'],
+        '5,5':  ['D','D','D','D','D','D','D','D','H','H'],
+        '6,6':  ['P','P','P','P','P','H','H','H','H','H'],
+        '7,7':  ['P','P','P','P','P','P','H','H','H','H'],
+        '8,8':  ['P','P','P','P','P','P','P','P','P','P'],
+        '9,9':  ['P','P','P','P','P','S','P','P','S','S'],
+        '10,10':['S','S','S','S','S','S','S','S','S','S'],
+        'AA':   ['P','P','P','P','P','P','P','P','P','P']
+      };
+      // 🛡️ 穩健型變招表（低波動・防無底牌雙殺・10對10調高至 >= +5）
+      const deviations = [
+        { table: 'hard', player: '15',  dealer: '9',  minTC: 2,  action: 'Rh', hint: '≥+2', onlySA: true },
+        { table: 'hard', player: '16',  dealer: '10', minTC: 0,  action: 'S',  hint: '≥0' },
+        { table: 'hard', player: '16',  dealer: 'A',  minTC: 3,  action: 'S',  hint: '≥+3' },
+        { table: 'hard', player: '16',  dealer: '9',  minTC: 5,  action: 'S',  hint: '≥+5' },
+        { table: 'hard', player: '15',  dealer: '10', minTC: 4,  action: 'S',  hint: '≥+4' },
+        { table: 'hard', player: '12',  dealer: '3',  minTC: 2,  action: 'S',  hint: '≥+2' },
+        { table: 'hard', player: '12',  dealer: '2',  minTC: 3,  action: 'S',  hint: '≥+3' },
+        { table: 'hard', player: '9',   dealer: '2',  minTC: 2,  action: 'D',  hint: '≥+2' },
+        { table: 'soft', player: 'A6',  dealer: '2',  minTC: 2,  action: 'D',  hint: '≥+2' },
+        { table: 'hard', player: '10',  dealer: '10', minTC: 5,  action: 'D',  hint: '≥+5' },
+        { table: 'pair', player: '5,5', dealer: '10', minTC: 5,  action: 'D',  hint: '≥+5' },
+        { table: 'hard', player: '12',  dealer: '4',  maxTC: -0.1, action: 'H', hint: '<0' },
+        { table: 'hard', player: '13',  dealer: '2',  maxTC: -1,   action: 'H', hint: '≤-1' },
+        { table: 'hard', player: '13',  dealer: '3',  maxTC: -2,   action: 'H', hint: '≤-2' }
+      ];
+      const actionText = { 'H': '要', 'S': '停', 'D': '倍', 'P': '分', 'Rh': '投' };
+      function buildTableHTML(tableId, dataObject, tableName) {
+        let html = '<thead><tr><th>手牌</th>';
+        dealers.forEach(d => html += '<th>' + d + '</th>');
+        html += '</tr></thead><tbody>';
+        const currentTC = parseFloat(document.getElementById('tcInput').value) || 0;
+        for (let player in dataObject) {
+          html += '<tr><td>' + player + '</td>';
+          dealers.forEach((dealer, idx) => {
+            let baseAction = dataObject[player][idx];
+            if (baseAction === 'Rh' && currentPlatform !== 'SA') {
+              baseAction = 'H';
+            }
+            let currentAction = baseAction;
+            let isDev = false;
+            let devHint = '';
+            deviations.forEach(dev => {
+              if (dev.table === tableName && dev.player === player && dev.dealer === dealer) {
+                if (dev.onlySA && currentPlatform !== 'SA') return;
+                if (dev.minTC !== undefined && currentTC >= dev.minTC) {
+                  currentAction = dev.action;
+                  isDev = true;
+                  devHint = dev.hint || '';
+                }
+                if (dev.maxTC !== undefined && currentTC <= dev.maxTC) {
+                  currentAction = dev.action;
+                  isDev = true;
+                  devHint = dev.hint || '';
+                }
+              }
+            });
+            const devClass = isDev ? 'is-deviation' : '';
+            const hintHtml = (isDev && devHint) ? '<span class="dev-hint">(' + devHint + ')</span>' : '';
+            html += '<td class="act-' + currentAction + ' ' + devClass + '">' + (actionText[currentAction] || currentAction) + hintHtml + '</td>';
+          });
+          html += '</tr>';
+        }
+        html += '</tbody>';
+        document.getElementById(tableId).innerHTML = html;
+      }
+      function updateTable() {
+        const currentTC = parseFloat(document.getElementById('tcInput').value) || 0;
+        buildTableHTML('hardTable', basicHard, 'hard');
+        buildTableHTML('softTable', basicSoft, 'soft');
+        buildTableHTML('pairTable', basicPair, 'pair');
+        const insAlert = document.getElementById('insuranceAlert');
+        if (currentTC >= 3.0) {
+          insAlert.className = 'insurance-alert active';
+          insAlert.innerHTML = '★ 買保險！ (TC &ge; +3)';
+        } else {
+          insAlert.className = 'insurance-alert';
+          insAlert.innerHTML = '保險策略：不安置 (TC &lt; +3)';
+        }
+        const qBadge = document.getElementById('qualityBadge');
+        if (qBadge) {
+          let aceRatio = curRemAces / Math.max(1, curExpectedAces);
+          if (curDealtCards < 75) {
+            qBadge.className = 'quality-badge q-early';
+            qBadge.innerText = '⏳ 早盤未穩 (' + curDealtCards + '/75張)';
+          } else if (currentTC >= 2.0 && aceRatio < 0.85) {
+            qBadge.className = 'quality-badge q-fake';
+            qBadge.innerText = '⚠️ 缺 A 假高真數 (剩A:' + curRemAces + '張)';
+          } else if (currentTC >= 2.0) {
+            qBadge.className = 'quality-badge q-gold';
+            qBadge.innerText = '🔥 黃金真數 (剩A:' + curRemAces + '張充足)';
+          } else {
+            qBadge.className = 'quality-badge';
+            qBadge.innerText = '⚖️ 中性牌局 (剩A:' + curRemAces + '張)';
+          }
+        }
+      }
+      updateTable();
+    ` + _0x9faf86 + `
+    </body>
+    </html>`;
+_0x51e09e.document.write(_0xb0703b);
+_0x51e09e.document.close();
+}
+function _0xdac500(_0xfd1f7c) {
+_0xd96497();
+_0xd194cd = _0xfd1f7c;
+let _0x342e95 = document.getElementById(_0xaf773c(0x159));
+let _0x8587f4 = document.getElementById(_0xaf773c(0xda));
+let _0x3dbc49 = document.getElementById(_0xaf773c(0x60));
+let _0x4ce1b3 = document.body;
+if (_0xfd1f7c === _0xaf773c(0x6)) {
+_0x342e95.className = _0xaf773c(0x4d); _0x8587f4.className = _0xaf773c(0x14e);
+_0x4ce1b3.classList.add(_0xaf773c(0x137)); _0x4ce1b3.classList.remove(_0xaf773c(0x140));
+_0x3dbc49.innerText = _0xaf773c(0xd);
+_0x260269(_0xaf773c(0x107), _0xaf773c(0xe2));
+} else {
+_0x342e95.className = _0xaf773c(0x14e); _0x8587f4.className = _0xaf773c(0x81);
+_0x4ce1b3.classList.remove(_0xaf773c(0x137)); _0x4ce1b3.classList.add(_0xaf773c(0x140));
+_0x3dbc49.innerText = _0xaf773c(0xc2);
+_0x260269(_0xaf773c(0x30), _0xaf773c(0x10));
+}
+_0x1251f2(); _0x2b34a8(false, true);
+}
+function _0xf07e4c(val, _0x15dbb5) {
+_0xd96497();
+let isDealer = (_0xd194cd === _0xaf773c(0x10));
+_0xbc648c(_0x15dbb5, isDealer ? _0xaf773c(0x10) : _0xaf773c(0xe2));
+let label = val === 1 ? _0xaf773c(0x153) : (val === (0x23f-0x235) ? _0xaf773c(0x9a) : val.toString());
+_0xd48858(val, isDealer);
+if (isDealer) {
+currentDealerCards.push({ val: val, label: label });
+_0x1251f2();
+_0x260269(`${_0xaf773c(0x9)}${label}${_0xaf773c(0x123)}${historyStack.length}${_0xaf773c(0x48)}`, _0xaf773c(0x10));
+_0x8163aa(true);
+} else {
+_0x260269(`${_0xaf773c(0x8d)}${label}${_0xaf773c(0x123)}${historyStack.length}${_0xaf773c(0x48)}`, _0xaf773c(0xe2));
+}
+}
+function _0xe7863a(_0x15dbb5) {
+_0xd96497();
+if (_0xd194cd === _0xaf773c(0x6)) {
+_0xbc648c(_0x15dbb5, _0xaf773c(0x145));
+_0x39c221();
+_0x260269(`${_0xaf773c(0xac)}${historyStack.length}${_0xaf773c(0x48)}`, _0xaf773c(0x145));
+} else {
+alert(_0xaf773c(0xd8));
+}
+}
+function _0xd48858(val, isDealer = false) {
+let _0x307c9e = config.decks * (0x1af-0x17b);
+if (historyStack.length >= _0x307c9e) return;
+let weight = (val >= 2 && val <= 6) ? 1 : ((val >= 7 && val <= 9) ? 0 : -1);
+let label = val === 1 ? _0xaf773c(0x153) : (val === (0x34c-0x342) ? _0xaf773c(0x9a) : val.toString());
+historyStack.push({ weight: weight, label: label, value: val, isBurn: false, isDealer: isDealer });
+_0x8163aa(); _0x2b34a8(true, false);
+}
+function _0x39c221() {
+let _0x307c9e = config.decks * (0x2a7-0x273);
+if (historyStack.length >= _0x307c9e) return;
+historyStack.push({ weight: 0, label: _0xaf773c(0x164), isBurn: true, isDealer: false, count: 1 });
+_0x8163aa(); _0x2b34a8(true, false);
+}
+function _0x48fb0b(_0x64ed04) {
+_0xd96497();
+if (_0xd194cd === _0xaf773c(0x6)) return;
+if (_0x64ed04 >= 0 && _0x64ed04 < currentDealerCards.length) {
+let _0x10bb30 = currentDealerCards[_0x64ed04];
+currentDealerCards.splice(_0x64ed04, 1);
+let _0x8ee15d = false;
+for (let _0x4972ba = historyStack.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (!historyStack[_0x4972ba].isBurn && historyStack[_0x4972ba].isDealer && historyStack[_0x4972ba].value === _0x10bb30.val) {
+historyStack.splice(_0x4972ba, 1);
+_0x8ee15d = true;
+break;
+}
+}
+if (!_0x8ee15d) {
+for (let _0x4972ba = historyStack.length - 1; _0x4972ba >= 0; _0x4972ba--) {
+if (!historyStack[_0x4972ba].isBurn && historyStack[_0x4972ba].value === _0x10bb30.val) { historyStack.splice(_0x4972ba, 1); break; }
+}
+}
+let _0xd93743 = `${_0xaf773c(0x7e)}${_0x10bb30.label}${_0xaf773c(0x6f)}`;
+_0x260269(`${_0xaf773c(0x3a)}${_0x10bb30.label}${_0xaf773c(0x6f)}`, _0xaf773c(0x10));
+_0x8163aa(true, _0xd93743); _0x1251f2(); _0x2b34a8(false, true);
+}
+}
+function _0x58ddeb() {
+_0xd96497();
+if (currentDealerCards.length === 0) return;
+let sum = _0x42a6a3(currentDealerCards);
+if (sum < (0x2f6-0x2e5) && !confirm(`${_0xaf773c(0xc)}${sum}${_0xaf773c(0xd4)}`)) return;
+dealerHistoryRounds.unshift({ cards: [...currentDealerCards], sum: sum });
+if (dealerHistoryRounds.length > (0x407-0x3a3)) dealerHistoryRounds.pop();
+currentDealerCards = [];
+_0x260269(`${_0xaf773c(0x24)}${sum}${_0xaf773c(0xea)}`, _0xaf773c(0x10));
+_0x8163aa(true); _0x1251f2(); _0x2b34a8(false, true);
+}
+function _0x42a6a3(cards) {
+let sum = 0, ace = 0;
+for (let _0x906aab of cards) { if (_0x906aab.val === 1) { ace++; sum += (0x113-0x108); } else { sum += _0x906aab.val; } }
+while (sum > (0x323-0x30e) && ace > 0) { sum -= (0x36b-0x361); ace--; }
+return sum;
+}
+function _0x1251f2() {
+let container = document.getElementById(_0xaf773c(0xfc)), badge = document.getElementById(_0xaf773c(0x120));
+let _0x35318b = document.getElementById(_0xaf773c(0x98));
+if (currentDealerCards.length === 0) {
+container.innerHTML = _0xaf773c(0x138); badge.innerText = _0xaf773c(0xb3);
+badge.style.color = _0xaf773c(0x40);
+} else {
+let sum = _0x42a6a3(currentDealerCards);
+badge.innerText = `${_0xaf773c(0x6d)}${sum}` + (sum > (0x37d-0x368) ? _0xaf773c(0xcf) : _0xaf773c(0xb6));
+badge.style.color = sum > (0x17d-0x168) ? _0xaf773c(0xe9) : _0xaf773c(0x40);
+container.innerHTML = currentDealerCards.map((_0x906aab, _0x4da561) => `${_0xaf773c(0x16)}${_0x4da561}${_0xaf773c(0x2a)}${_0x906aab.label}${_0xaf773c(0x93)}`).join(_0xaf773c(0xb6));
+}
+if (_0x35318b) {
+let _0xfa4ed8 = dealerHistoryRounds.slice(0, 3);
+let _0xa9d433 = 0;
+let _0xa0b988 = 0;
+_0xfa4ed8.forEach(_0xae88cc => {
+if (_0xae88cc.cards.length >= 4) _0xa0b988++;
+_0xae88cc.cards.forEach(_0x906aab => {
+if (_0x906aab.val >= 2 && _0x906aab.val <= 6) _0xa9d433++;
+});
+});
+let _0xa1fe71 = currentDealerCards.filter(_0x906aab => _0x906aab.val >= 2 && _0x906aab.val <= 6).length;
+if (_0xa0b988 >= 2 || _0xa9d433 >= 8) {
+_0x35318b.innerHTML = _0xaf773c(0x125);
+} else if (_0xa1fe71 >= 3) {
+_0x35318b.innerHTML = _0xaf773c(0x44);
+} else {
+_0x35318b.innerHTML = _0xaf773c(0xb6);
+}
+}
+let _0xf7724e = document.getElementById(_0xaf773c(0xc3));
+let _0x981439 = dealerHistoryRounds.length;
+if (_0x981439 === 0) {
+_0xf7724e.innerHTML = _0xaf773c(0xef);
+} else {
+_0xf7724e.innerHTML = dealerHistoryRounds.map((_0xae88cc, rIdx) => {
+let _0x131dd0 = _0x981439 - rIdx;
+return `${_0xaf773c(0x115)}${String(_0x131dd0).padStart(2, _0xaf773c(0x161))}${_0xaf773c(0x5)}${_0xae88cc.cards.map((_0x906aab, cIdx) => `${_0xaf773c(0x53)}${rIdx}${_0xaf773c(0x8a)}${cIdx}${_0xaf773c(0xa4)}${_0x906aab.label}${_0xaf773c(0x56)}`).join(_0xaf773c(0xb6))}${_0xaf773c(0xca)}${_0xae88cc.sum > (0x163-0x14e) ? _0xaf773c(0xe9) : _0xaf773c(0x40)}${_0xaf773c(0x9c)}${_0xae88cc.sum}${_0xaf773c(0x22)}`;
+}).join(_0xaf773c(0xb6));
+}
+}
+function _0xb6dea5() {
+_0xd96497();
+if (confirm(_0xaf773c(0x25))) {
+let _0x55f616 = historyStack.length;
+_0xc90a9f();
+historyStack = [];
+currentDealerCards = [];
+dealerHistoryRounds = [];
+_0xc822b6(_0x38398f);
+let _0xd93743 = _0x55f616 > 0 ? `${_0xaf773c(0x12f)}${_0x55f616}${_0xaf773c(0x48)}` : _0xaf773c(0x2);
+_0x260269(_0xaf773c(0x18), _0xaf773c(0xb6));
+_0x8163aa(true, _0xd93743);
+_0x1251f2();
+_0x2b34a8(false, true);
+}
+}
+function _0xc090f1() {
+_0xd96497();
+if (!_0x31b982) {
+alert(_0xaf773c(0xab));
+return;
+}
+historyStack = _0x31b982.historyStack || [];
+currentDealerCards = _0x31b982.currentDealerCards || [];
+dealerHistoryRounds = _0x31b982.dealerHistoryRounds || [];
+if (_0x31b982.config) {
+config.bankroll = _0x31b982.config.bankroll || 0;
+config.rebate = _0x31b982.config.rebate || 0;
+config.baseEV = _0x31b982.config.baseEV !== undefined ? _0x31b982.config.baseEV : -0.53;
+config.tableRoomId = _0x31b982.config.tableRoomId || _0xaf773c(0xed);
+config.platform = _0x31b982.config.platform || _0xaf773c(0x5e);
+}
+_0x31b982 = null;
+if (_0x2e55cf) {
+clearTimeout(_0x2e55cf);
+_0x2e55cf = null;
+}
+let _0xebd9f2 = historyStack.length;
+let _0xd93743 = `${_0xaf773c(0x70)}${_0xebd9f2}${_0xaf773c(0x48)}`;
+_0x260269(`${_0xaf773c(0x162)}${_0xebd9f2}${_0xaf773c(0x48)}`, _0xaf773c(0xe2));
+_0x8163aa(true, _0xd93743);
+_0x1251f2();
+_0x2b34a8(false, true);
+}
+function _0x1d99ed() {
+let _0x1131d9 = document.getElementById(_0xaf773c(0x9f)).value.trim();
+let _0xad4615 = parseFloat(_0x1131d9);
+let _0xf9f022 = (isNaN(_0xad4615) || _0xad4615 <= 0) ? 0 : _0xad4615;
+let _0x7914ac = document.getElementById(_0xaf773c(0x131)).value.trim();
+let _0xb66c06 = parseFloat(_0x7914ac);
+let _0xa6d89e = isNaN(_0xb66c06) ? 0 : _0xb66c06;
+let _0x14cb78 = document.getElementById(_0xaf773c(0xad)).value.trim();
+let _0x473193 = parseFloat(_0x14cb78);
+let _0xbe2d4b = isNaN(_0x473193) ? (config.platform === _0xaf773c(0x5e) ? -0.53 : -0.68) : _0x473193;
+let _0xd3c4ba = document.getElementById(_0xaf773c(0x9e)).value;
+let _0xda4b36 = _0x1b8e90.includes(_0xd3c4ba) ? _0xd3c4ba : _0xaf773c(0xed);
+let _0xd93743 = _0xaf773c(0xb6);
+if (config.tableRoomId !== _0xda4b36) _0xd93743 = `${_0xaf773c(0x1d)}${_0xda4b36}`;
+else if (config.bankroll !== _0xf9f022 || config.rebate !== _0xa6d89e) _0xd93743 = _0xaf773c(0x116);
+config.bankroll = _0xf9f022;
+config.rebate = _0xa6d89e;
+config.baseEV = _0xbe2d4b;
+config.tableRoomId = _0xda4b36;
+_0x8163aa(!!_0xd93743, _0xd93743); _0x2b34a8(false, true);
+}
+function _0xa9408f(_0xbf2f68, _0x64ed04, _0xe04650) {
+let _0xbc39f6 = _0xe04650 - 1 - _0x64ed04;
+let _0x9cb298 = document.createElement(_0xaf773c(0xf2));
+let _0x5a8f8e = _0xaf773c(0x33);
+if (_0xbf2f68.isBurn) {
+_0x5a8f8e += _0xaf773c(0x61);
+} else if (_0xbf2f68.isDealer) {
+_0x5a8f8e += _0xaf773c(0x83);
+}
+if (_0xbc39f6 === 0) {
+_0x5a8f8e += _0xaf773c(0x65);
+}
+_0x9cb298.className = _0x5a8f8e;
+_0x9cb298.onclick = () => _0xa1d38a(_0x64ed04);
+_0x9cb298.title = _0xbf2f68.isDealer ? _0xaf773c(0x52) : _0xaf773c(0x58);
+_0x9cb298.innerHTML = `${_0xbf2f68.label}${_0xaf773c(0x6a)}${_0x64ed04 + 1}${_0xaf773c(0x56)}`;
+return _0x9cb298;
+}
+function _0x2b34a8(_0xacb389 = false, _0x7cb360 = false) {
+let _0x307c9e = config.decks * (0x2bf-0x28b);
+let dealtCards = 0, runningCount = 0;
+let _0x485fca = {1:0, 2:0, 3:0, 4:0, 5:0, 6:0, 7:0, 8:0, 9:0, [(0x2b-0x21)]:0};
+let _0xc5cb7b = config.decks * 4;
+for (let _0xbf2f68 of historyStack) {
+if (_0xbf2f68.isBurn) { dealtCards += _0xbf2f68.count; }
+else { dealtCards += 1; runningCount += _0xbf2f68.weight; if (_0xbf2f68.value) _0x485fca[_0xbf2f68.value] = (_0x485fca[_0xbf2f68.value] || 0) + 1; }
+}
+for (let _0x552f8b = 1; _0x552f8b <= (0xd0-0xc6); _0x552f8b++) {
+let _0xb52b9f = (_0x552f8b === (0x1a5-0x19b)) ? (config.decks * (0x1fa-0x1ea)) : _0xc5cb7b;
+let _0x4de4bb = Math.max(0, _0xb52b9f - (_0x485fca[_0x552f8b] || 0));
+let _0x55ba42 = document.getElementById(`${_0xaf773c(0x105)}${_0x552f8b}`);
+if (_0x55ba42) _0x55ba42.innerText = `${_0xaf773c(0x75)}${_0x4de4bb}`;
+}
+let _0x583125 = Math.max(0, _0x307c9e - dealtCards);
+let _0x10f35c = Math.max(0.5, (_0x583125 / 52.0));
+let _0x18092a = runningCount / _0x10f35c;
+let remAces = Math.max(0, _0xc5cb7b - (_0x485fca[1] || 0));
+let expectedAces = _0x583125 / 13.0;
+let _0x38b58a = remAces / Math.max(1, expectedAces);
+let _0x407c82 = (dealtCards < (0x2f3-0x2a8));
+let _0x6149fb = (!_0x407c82 && _0x18092a >= 2.0 && _0x38b58a < 0.85);
+_0xfd33ac.postMessage({
+type: _0xaf773c(0x136),
+tc: _0x18092a,
+platform: config.platform,
+dealtCards: dealtCards,
+remAces: remAces,
+expectedAces: expectedAces
+});
+let _0x673781 = Math.min((0x39f-0x33b), Math.round((dealtCards / _0x307c9e) * (0x3d5-0x371)));
+document.getElementById(_0xaf773c(0x109)).innerText = `${_0x673781}${_0xaf773c(0xb1)}`;
+document.getElementById(_0xaf773c(0xc8)).innerText = dealtCards;
+document.getElementById(_0xaf773c(0x66)).innerText = _0x307c9e;
+document.getElementById(_0xaf773c(0x79)).style.width = `${_0x673781}${_0xaf773c(0xb1)}`;
+let _0xb99a86 = document.getElementById(_0xaf773c(0x10e));
+let _0x41bfa6 = _0x6149fb ? `${_0xaf773c(0x104)}${remAces}${_0xaf773c(0xbf)}` : `${_0xaf773c(0x104)}${remAces}`;
+_0xb99a86.innerText = `${_0x18092a >= 0 ? _0xaf773c(0xeb) : _0xaf773c(0xb6)}${_0x18092a.toFixed(1)}${_0xaf773c(0xd1)}${runningCount}${_0xaf773c(0xc4)}${_0x41bfa6}`;
+let _0x8dc522 = _0x18092a * 0.50;
+let baseEV = config.baseEV !== undefined ? config.baseEV : (config.platform === _0xaf773c(0x5e) ? -0.53 : -0.68);
+let _0x3eec9e = config.rebate || 0;
+let _0x848229 = _0x8dc522 + baseEV + _0x3eec9e;
+let _0xb717f5 = document.getElementById(_0xaf773c(0x6e));
+_0xb717f5.innerText = `${_0x8dc522 >= 0 ? _0xaf773c(0xeb) : _0xaf773c(0xb6)}${_0x8dc522.toFixed(2)}${_0xaf773c(0xb1)}`;
+let _0xd8965f = document.getElementById(_0xaf773c(0xf0));
+_0xd8965f.innerText = `${baseEV >= 0 ? _0xaf773c(0xeb) : _0xaf773c(0xb6)}${baseEV.toFixed(2)}${_0xaf773c(0xb1)}`;
+let _0x77daca = document.getElementById(_0xaf773c(0x14));
+_0x77daca.innerText = `${_0xaf773c(0xeb)}${_0x3eec9e.toFixed(2)}${_0xaf773c(0xb1)}`;
+let _0x25c33c = document.getElementById(_0xaf773c(0x152));
+_0x25c33c.innerText = `${_0x848229 >= 0 ? _0xaf773c(0xeb) : _0xaf773c(0xb6)}${_0x848229.toFixed(2)}${_0xaf773c(0xb1)}`;
+_0x25c33c.style.color = _0x848229 > 0 ? _0xaf773c(0x42) : (_0x848229 < -0.5 ? _0xaf773c(0xe9) : _0xaf773c(0xfa));
+let _0x7ea245 = document.getElementById(_0xaf773c(0x49));
+if (_0x7ea245) {
+if (_0x407c82) {
+_0x7ea245.className = _0xaf773c(0x80);
+_0x7ea245.innerText = `${_0xaf773c(0x3)}${dealtCards}${_0xaf773c(0x135)}`;
+} else if (_0x6149fb) {
+_0x7ea245.className = _0xaf773c(0x3c);
+_0x7ea245.innerText = `${_0xaf773c(0x8)}${remAces}${_0xaf773c(0xa2)}`;
+} else if (_0x18092a >= 2.0 && _0x848229 > 0) {
+_0x7ea245.className = _0xaf773c(0x34);
+_0x7ea245.innerText = `${_0xaf773c(0x10f)}${remAces}${_0xaf773c(0x150)}`;
+} else if (_0x18092a < 0) {
+_0x7ea245.className = _0xaf773c(0x73);
+_0x7ea245.innerText = `${_0xaf773c(0x68)}`;
+} else {
+_0x7ea245.className = _0xaf773c(0x73);
+_0x7ea245.innerText = `${_0xaf773c(0x10a)}`;
+}
+}
+let _0x119144 = 0;
+let bankroll = config.bankroll;
+let _0x11879c = document.getElementById(_0xaf773c(0xb0));
+if (bankroll <= 0) {
+_0x11879c.innerHTML = _0xaf773c(0x9d);
+} else if (_0x407c82) {
+_0x11879c.innerHTML = _0xaf773c(0xe1);
+} else if (_0x18092a < 2.0 || _0x848229 <= 0) {
+_0x11879c.innerHTML = _0xaf773c(0x2f);
+} else {
+let _0x3e7a82 = bankroll * (_0x848229 / 100.0);
+if (_0x6149fb) {
+_0x119144 = _0x3e7a82 * 0.5;
+_0x11879c.innerHTML = `${_0xaf773c(0x122)}${_0x119144.toLocaleString(_0xaf773c(0x2c), {minimumFractionDigits: 2, maximumFractionDigits: 2})}${_0xaf773c(0x11)}`;
+} else {
+_0x119144 = _0x3e7a82;
+_0x11879c.innerText = `${_0xaf773c(0x122)}${_0x119144.toLocaleString(_0xaf773c(0x2c), {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+}
+}
+let _0x11c7ee = document.getElementById(_0xaf773c(0x17));
+let _0xe04650 = historyStack.length;
+if (_0xe04650 === 0) {
+_0x11c7ee.innerHTML = _0xaf773c(0x156);
+} else {
+let _0xc93f53 = _0x11c7ee.querySelector(_0xaf773c(0x132));
+if (_0xc93f53) _0x11c7ee.removeChild(_0xc93f53);
+if (_0xacb389 && !_0x7cb360 && _0x11c7ee.children.length === _0xe04650 - 1) {
+let _0xee8004 = _0x11c7ee.firstChild;
+if (_0xee8004 && _0xee8004.classList) {
+_0xee8004.classList.remove(_0xaf773c(0xf8));
+}
+let _0x7377bc = _0xe04650 - 1;
+let _0xc9a382 = _0xa9408f(historyStack[_0x7377bc], _0x7377bc, _0xe04650);
+_0x11c7ee.insertBefore(_0xc9a382, _0x11c7ee.firstChild);
+} else {
+_0x11c7ee.innerHTML = _0xaf773c(0xb6);
+let _0x8e0cb4 = document.createDocumentFragment();
+for (let _0x4972ba = _0xe04650 - 1; _0x4972ba >= 0; _0x4972ba--) {
+_0x8e0cb4.appendChild(_0xa9408f(historyStack[_0x4972ba], _0x4972ba, _0xe04650));
+}
+_0x11c7ee.appendChild(_0x8e0cb4);
+}
+_0x11c7ee.scrollTop = 0;
+}
+}
+window.checkPassword = _0x1445af;
+window.toggleMasterCodesPanel = _0x9d128b;
+window.toggleLayout = _0x73255c;
+window.toggleTheme = _0x89a547;
+window.toggleSyncPanel = _0x55eb98;
+window.openMatrixNewTab = _0x331a39;
+window.createRoom = _0xa9359b;
+window.joinRoom = _0x399655;
+window.forceSyncNow = _0xbd944f;
+window.generateNextBatch = _0x45c62f;
+window.copyTempCode = _0xf3aeb3;
+window.toggleCodeRevoked = _0x9e51b1;
+window.setTempNickname = _0xfe24dd;
+window.kickUser = _0x8a64bf;
+window.setPlatform = _0x4a877f;
+window.applyConfig = _0x1d99ed;
+window.openEvModal = _0xc84907;
+window.closeEvModal = _0xa5c430;
+window.selectEvValue = _0x8767f4;
+window.applyCustomEv = _0x4d3db7;
+window.switchMode = _0xdac500;
+window.handlePadClick = _0xf07e4c;
+window.handleBurnClick = _0xe7863a;
+window.resetShoe = _0xb6dea5;
+window.undoResetShoe = _0xc090f1;
+window.dismissTamperAlert = _0xca422f;
+window.openHistoryCardModal = _0xa1d38a;
+window.closeHistoryCardModal = _0x1aa645;
+window.applyHistoryCardReplacement = _0x97a152;
+window.deleteHistoryCard = _0xcb288f;
+window.nextDealerRound = _0x58ddeb;
+window.removeDealerCardAt = _0x48fb0b;
+window.openDealerCardModal = _0x7d8771;
+window.closeDealerCardModal = _0xe031f0;
+window.applyDealerCardReplacement = _0x70ca36;
+window.deleteDealerHistoryCard = _0x752b14;
+})();
+</script>
+
+</body>
+</html>
